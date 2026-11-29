@@ -28,8 +28,11 @@ CORR = {
 LOOKBACK_MONTHS = 36
 MIN_MONTHS = 36
 HISTORY_START = "1990-01"
-# TMF 는 과거 36개월 동안 주식 3종 동일가중과 상관이 이 값보다 낮을 때만 담는다.
-HEDGE_CORR_MAX = 0.0
+# TMF 는 과거 36개월 주식 3종 동일가중과의 상관으로 위험 예산을 점진적으로 준다.
+# 상관 ≤ HEDGE_CORR_FULL 이면 다른 슬리브와 같은 예산(100%), ≥ HEDGE_CORR_ZERO 면 0, 사이는 직선.
+# 0 한 점에서 켜고 끄면 추정 잡음에 TMF 가 들락날락해 회전이 늘어난다(2026-11-30 리뷰).
+HEDGE_CORR_FULL = -0.20
+HEDGE_CORR_ZERO = 0.10
 
 # 한도
 MAX_WEIGHT = 0.25

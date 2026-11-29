@@ -468,8 +468,9 @@ def public_summary(
         "target_gross": sum(r["target"] for r in rows),
         "actual_gross": sum(abs(r["actual"]) for r in rows),
         "tracking_gap": sum(abs(r["target"] - r["actual"]) for r in rows),
-        "min_equity_usdt": round(need, 0),
-        "wallet_ok": equity >= need if need > 0 else True,
+        # 기준금액이 모든 목표 슬리브를 최소 주문(5 USDT) 위로 올릴 만큼 큰가. 실제 지갑 여유는 live_book.account.
+        "base_need_ratio": (need / equity) if equity > 0 and need > 0 else 0.0,
+        "base_ok": equity >= need if need > 0 else True,
     }
 
 

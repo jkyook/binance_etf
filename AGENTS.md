@@ -9,6 +9,7 @@ dream-dram / dream-arty / dream-xbi / dream-tmf 의 일일 전망으로 만드�
 - 주문: 매일 19:30 launchd → `pipeline/run_auto.py`. 키는 `../BFut/.env` 만. 클로드 예약과 GitHub Actions에는 키를 넣지 않는다.
 - 수동 종이 주문: `python -m engine.rebalance`. 실주문은 `ETF_MODE=live`, `ETF_LIVE_CONFIRM=YES`, `--live`. 멈춤은 `HALT` 파일.
 - 공개 저장소: 잔고·수량·주문번호는 `state/`(gitignore)에만. 공개 파일에는 비중(%)만.
+  실계좌 장부도 `engine/live_report.public_view` 로 비율만 공개한다(원본은 `state/live_book_full.json`). 사이트에 USDT 금액·수량·지갑 잔고를 다시 넣지 않는다.
 - 배포: `site/` 에서 `vercel deploy --prod --yes`. 저장소 루트에서 배포하지 않는다.
 - Python 3.8 호환(`from __future__ import annotations`, PEP604·match·removeprefix 금지).
 - 테스트: `python -m unittest tests.test_book`

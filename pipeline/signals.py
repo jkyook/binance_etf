@@ -241,11 +241,13 @@ def prepare_sleeve(code: str, sleeve: Dict[str, Any], asof: str) -> Dict[str, An
     exp12 = num(h12.get("exp_return")) or 0.0
     date = str(meta.get("date") or meta.get("analysis_date") or "")
     stale = False
+    age_days = None
     if date:
         try:
             age = datetime.strptime(asof, "%Y-%m-%d") - datetime.strptime(
                 date[:10], "%Y-%m-%d"
             )
+            age_days = age.days
             stale = age.days > STALE_DAYS
         except ValueError:
             stale = True
@@ -265,6 +267,7 @@ def prepare_sleeve(code: str, sleeve: Dict[str, Any], asof: str) -> Dict[str, An
         "industry_score": num(analysis.get("industry_score")),
         "asof": date[:10],
         "stale": stale,
+        "age_days": age_days,
         "etf_price": price,
         "exp6": exp6,
         "exp12": exp12,

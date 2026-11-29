@@ -505,5 +505,36 @@ class BookTests(unittest.TestCase):
         self.assertNotIn("OTHER", found)
 
 
+    def test_tmf_budget_is_graduated_by_correlation(self):
+        from pipeline.risk import hedge_scale
+
+        self.assertEqual(hedge_scale(None), 0.0)
+        self.assertEqual(hedge_scale(-0.5), 1.0)
+        self.assertEqual(hedge_scale(0.3), 0.0)
+        self.assertAlmostEqual(hedge_scale(-0.05), 0.5, places=6)
+        self.assertTrue(0.0 < hedge_scale(0.0) < 1.0)
+
+    def test_public_live_book_has_no_amounts(self):
+        from engine.live_report import public_view
+
+        report = {
+            "asof": "2026-11-30 08:05", "start": "2026-11-29 19:38", "base": 130.0, "leverage": 2,
+            "account": {"wallet_usdt": 41.6, "margin_balance": 41.8, "available": 23.9, "initial_margin": 17.9},
+            "pnl": {"realized": 0.0, "unrealized": 0.21, "funding": -0.003, "fee": 0.014, "net": 0.19,
+                    "value": 130.19, "ret_base": 0.0015, "gross": 35.9, "gross_pct": 0.276, "turnover": 35.7, "n_fills": 4},
+            "positions": [{"code": "DRAM", "qty": 0.16, "entry": 37.7, "mark": 38.5, "notional": 6.16,
+                           "weight": 0.047, "upnl": 0.13, "upnl_pct": 0.02, "liq": None}],
+            "fills": [{"time": "t", "code": "DRAM", "side": "BUY", "qty": 0.16, "price": 37.7, "quote": 6.03,
+                       "fee": 0.0024, "realized": 0.0, "maker": False}],
+            "metrics": {}, "history": [{"t": "t", "value": 130.19, "net": 0.19}],
+        }
+        view = public_view(report)
+        text = repr(view)
+        for key in ("wallet_usdt", "margin_balance", "'qty'", "'notional'", "'quote'", "'value'", "'base'", "41.6", "130.19"):
+            self.assertNotIn(key, text)
+        self.assertAlmostEqual(view["account"]["exposure_wallet"], 35.9 / 41.8, places=6)
+        self.assertAlmostEqual(view["history"][0]["ret"], 0.19 / 130.0, places=9)
+
+
 if __name__ == "__main__":
     unittest.main()

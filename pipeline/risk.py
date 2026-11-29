@@ -12,7 +12,8 @@ from pipeline.config import (
     DUST,
     EQUITY_SLEEVES,
     GROSS_CAP,
-    HEDGE_CORR_MAX,
+    HEDGE_CORR_FULL,
+    HEDGE_CORR_ZERO,
     HEDGE_SLEEVE,
     HISTORY_START,
     LOOKBACK_MONTHS,
@@ -118,8 +119,16 @@ def _pearson(left: List[float], right: List[float]) -> Optional[float]:
     return cov / math.sqrt(var_l * var_r)
 
 
+def hedge_scale(hedge_corr: Optional[float]) -> float:
+    """TMF 위험 예산 비율 0~1. 상관이 낮을수록(음수일수록) 크다."""
+    if hedge_corr is None:
+        return 0.0
+    span = HEDGE_CORR_ZERO - HEDGE_CORR_FULL
+    return max(0.0, min(1.0, (HEDGE_CORR_ZERO - hedge_corr) / span))
+
+
 def hedge_allowed(hedge_corr: Optional[float]) -> bool:
-    return hedge_corr is not None and hedge_corr < HEDGE_CORR_MAX
+    return hedge_scale(hedge_corr) > 0.0
 
 
 def port_vol(
@@ -229,13 +238,17 @@ def base_allocation(
     corr: Dict[str, Dict[str, float]],
     hedge_corr: Optional[float],
 ) -> Dict[str, Any]:
-    """TMF 를 담을지 정한 뒤 위험균등. 기대수익은 넣지 않는다."""
+    """TMF 위험 예산을 상관으로 정한 뒤 위험균등. 기대수익은 넣지 않는다."""
     codes = list(SLEEVE_ORDER)
-    keep_hedge = hedge_allowed(hedge_corr)
-    if not keep_hedge:
+    scale = hedge_scale(hedge_corr)
+    if scale <= 0:
         codes = [code for code in codes if code != HEDGE_SLEEVE]
+    budgets = {code: 1.0 for code in codes}
+    if scale > 0:
+        budgets[HEDGE_SLEEVE] = scale
     return {
-        "weights": equal_risk_weights(vols, corr, codes),
-        "hedge_on": keep_hedge,
+        "weights": equal_risk_weights(vols, corr, codes, budgets),
+        "hedge_on": scale > 0,
+        "hedge_scale": scale,
         "hedge_corr": hedge_corr,
     }

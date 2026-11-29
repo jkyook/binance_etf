@@ -17,6 +17,14 @@
     return (n > 0 ? "+" : "") + body + "%";
   }
 
+  // 0.01%보다 작은 값은 자릿수를 늘려 "−0.00%" 같은 표시를 피한다.
+  function pctFine(value, signed) {
+    if (value == null || !isFinite(value)) return "—";
+    var a = Math.abs(Number(value));
+    var digits = a === 0 ? 2 : a < 0.0001 ? 4 : a < 0.001 ? 3 : 2;
+    return pct(value, digits, signed);
+  }
+
   function num(value, digits) {
     if (value == null || !isFinite(Number(value))) return "—";
     return Number(value).toLocaleString("en-US", {
@@ -237,7 +245,9 @@
       { key: "order", name: "주문 장부", color: colors.order, width: 2.2 },
       { key: "order_net", name: "주문 장부 · 펀딩 차감", color: colors.order, width: 1.4, dash: [4, 3] },
       { key: "mix", name: "구성 100%", color: colors.mix, width: 1.6 },
-      { key: "bench", name: "주식 3종 동일가중", color: colors.base, width: 1.2 }
+      { key: "bench", name: "주식 3종 동일가중", color: colors.base, width: 1.2 },
+      { key: "proxy_order", name: "주문 장부 · 지수 대용", color: colors.order, width: 1.8, dash: [2, 3] },
+      { key: "proxy_mix", name: "구성 100% · 지수 대용", color: colors.mix, width: 1.5, dash: [2, 3] }
     ];
   }
 
@@ -258,7 +268,7 @@
     }
     var logs = [];
     lines.forEach(function (line) {
-      path[line.key].forEach(function (v) { if (v > 0) logs.push(Math.log(v)); });
+      path[line.key].forEach(function (v) { if (v != null && v > 0) logs.push(Math.log(v)); });
     });
     var min = Math.min.apply(null, logs);
     var max = Math.max.apply(null, logs);
@@ -293,9 +303,12 @@
       ctx.strokeStyle = line.color;
       ctx.lineWidth = line.width;
       if (line.dash) ctx.setLineDash(line.dash);
+      var pen = false;
       path[line.key].forEach(function (value, i) {
-        if (i === 0) ctx.moveTo(xOf(i), yOf(value));
+        if (value == null) { pen = false; return; }
+        if (!pen) ctx.moveTo(xOf(i), yOf(value));
         else ctx.lineTo(xOf(i), yOf(value));
+        pen = true;
       });
       ctx.stroke();
       ctx.restore();
@@ -311,9 +324,11 @@
       ctx.stroke();
       ctx.restore();
       lines.forEach(function (line) {
+        var hv = path[line.key][hoverIndex];
+        if (hv == null) return;
         ctx.fillStyle = line.color;
         ctx.beginPath();
-        ctx.arc(xi, yOf(path[line.key][hoverIndex]), 3.5, 0, Math.PI * 2);
+        ctx.arc(xi, yOf(hv), 3.5, 0, Math.PI * 2);
         ctx.fill();
       });
     }
@@ -333,7 +348,8 @@
       tip: function (index) {
         var out = [months[index] || ""];
         lines.forEach(function (line) {
-          out.push(line.name + "  " + Number(path[line.key][index]).toFixed(2) + "×");
+          var tv = path[line.key][index];
+          out.push(line.name + "  " + (tv == null ? "—" : Number(tv).toFixed(2) + "×"));
         });
         return out.join("\n");
       }
@@ -436,8 +452,9 @@
     legend("recentLegend", trio);
     legend("longLegend", trio);
     legend("expectLegend", [
-      { name: "전망(펀딩 뺀)", color: colors.mix },
-      { name: "검증", color: colors.order }
+      { name: "전망 그대로(펀딩 뺀)", color: colors.base },
+      { name: "예측력 반영", color: colors.mix },
+      { name: "검증(바스켓)", color: colors.order }
     ]);
     legend("volLegend", [
       { name: "예상", color: colors.mix },
@@ -463,8 +480,9 @@
     drawHBars(document.getElementById("recent"), recentLabels, periodSeries(recentLabels, ""), { signed: true, percent: true });
     drawHBars(document.getElementById("longrun"), longLabels, periodSeries(longLabels, "_ann"), { signed: true, percent: true });
     drawHBars(document.getElementById("expect"), ["구성", "주문 장부"], [
-      { name: "전망(펀딩 뺀)", color: colors.mix, values: [mix.net_raw, order.net_raw] },
-      { name: "검증", color: colors.order, values: [mixH.cagr, ordH.cagr] }
+      { name: "전망 그대로(펀딩 뺀)", color: colors.base, values: [mix.net_raw, order.net_raw] },
+      { name: "예측력 반영", color: colors.mix, values: [mix.net_shrunk, order.net_shrunk] },
+      { name: "검증(바스켓)", color: colors.order, values: [mixH.cagr, ordH.cagr] }
     ], { signed: true, percent: true });
     drawHBars(document.getElementById("volChart"), ["구성", "주문 장부"], [
       { name: "예상", color: colors.mix, values: [mix.ex_ante_vol, order.ex_ante_vol] },
@@ -577,11 +595,14 @@
       host.appendChild(el("div", "lab", code));
       (corr[i] || []).forEach(function (value, j) {
         var corrV = Number(value);
-        var cell = el("div", "cell", i === j ? "" : (isFinite(corrV) ? corrV.toFixed(2) : ""));
+        var cell = el("div", "cell", isFinite(corrV) ? corrV.toFixed(2) : "");
         var mag = Math.max(0, Math.min(1, Math.abs(corrV)));
-        cell.style.background = corrV >= 0
-          ? "rgba(47,207,145," + (0.14 + 0.76 * mag) + ")"
-          : "rgba(255,107,107," + (0.14 + 0.76 * mag) + ")";
+        // 양의 상관(같이 움직임, 분산 효과 작음) = 주황, 음의 상관(분산 효과 큼) = 파랑.
+        cell.style.background = i === j
+          ? "rgba(139,147,167,.18)"
+          : corrV >= 0
+            ? "rgba(240,140,40," + (0.10 + 0.70 * mag) + ")"
+            : "rgba(70,120,240," + (0.10 + 0.70 * mag) + ")";
         cell.addEventListener("mousemove", function (ev) {
           showTip(ev.clientX, ev.clientY, code + " · " + codes[j] + "\n" + (isFinite(corrV) ? corrV.toFixed(2) : "—"));
         });
@@ -591,8 +612,8 @@
     });
   }
 
-  function axisBar(label, value, scale) {
-    var row = el("div", "row slim-row");
+  function axisBar(label, value, scale, text) {
+    var row = el("div", "row slim-row val-row");
     row.appendChild(el("div", null, label));
     var track = el("div", "track slim");
     track.appendChild(el("div", "axis"));
@@ -607,8 +628,10 @@
     }
     track.appendChild(bar);
     row.appendChild(track);
+    var shown = text != null ? text : pct(value, 1);
+    row.appendChild(el("b", null, shown));
     row.addEventListener("mousemove", function (ev) {
-      showTip(ev.clientX, ev.clientY, label + "\n" + pct(value, 1));
+      showTip(ev.clientX, ev.clientY, label + "\n" + shown);
     });
     row.addEventListener("mouseleave", hideTip);
     return row;
@@ -674,13 +697,35 @@
       ["월간 플러스 비율", pct(mixH.win_rate, 0, false), pct(ordH.win_rate, 0, false), pct(netH.win_rate, 0, false)],
       ["베타 (주식 3종 동일가중)", num2(mixH.beta), num2(ordH.beta), num2(netH.beta)]
     ]);
+    var px = sheet.proxy || null;
+    var sp = (px && px.same_period) || {};
+    var spO = sp.order || {}, spM = sp.mix || {};
+    fillTable("factProxy", ["같은 기간 (" + (sp.start || "—") + "~)", "구성 · 바스켓", "구성 · 지수 대용", "주문 · 바스켓", "주문 · 지수 대용"], px ? [
+      ["연수익", pct(mixH.cagr, 1), pct(spM.cagr, 1), pct(ordH.cagr, 1), pct(spO.cagr, 1)],
+      ["변동성", pct(mixH.vol, 1, false), pct(spM.vol, 1, false), pct(ordH.vol, 1, false), pct(spO.vol, 1, false)],
+      ["샤프", num2(mixH.sharpe), num2(spM.sharpe), num2(ordH.sharpe), num2(spO.sharpe)],
+      ["최대낙폭", pct(mixH.maxdd, 1), pct(spM.maxdd, 1), pct(ordH.maxdd, 1), pct(spO.maxdd, 1)]
+    ] : []);
     var note = document.getElementById("factNote");
     if (note) {
       note.textContent = (sheet.sample_start || "") + "부터 " + (sheet.n_months || 0) + "개월, 수수료 편도 0.04% 포함. " +
         "연 회전율 " + (sheet.turnover_yr == null ? "—" : Number(sheet.turnover_yr).toFixed(2)) + "배, " +
         "TMF를 담은 달 " + pct(sheet.hedge_share, 0, false) + " (평균 비중 " + pct(sheet.tmf_avg, 1, false) + "). " +
-        "펀딩 차감선은 오늘 펀딩을 전 기간에 적용한 값입니다. 사이트 전망 가감은 과거 기록이 없어 빠졌고, 바스켓에는 생존편향이 있으며, 실제 운용 실적이 아닙니다.";
+        "펀딩 차감선은 오늘 펀딩을 전 기간에 적용한 값입니다. 사이트 전망 가감은 과거 기록이 없어 빠졌고, 실제 운용 실적이 아닙니다. " +
+        proxyNote(sheet);
     }
+  }
+
+  function proxyNote(sheet) {
+    var px = sheet.proxy;
+    if (!px || !px.same_period) return "바스켓에는 생존편향이 있습니다.";
+    var names = ["DRAM", "ARTY", "XBI"].map(function (c) { return (px.names || {})[c] || c; }).join("·");
+    var books = sheet.books || {};
+    var ordC = ((books.order || {}).hist || {}).cagr;
+    var mixC = ((books.mix || {}).hist || {}).cagr;
+    return "바스켓은 현재 구성종목으로 거꾸로 만들어 살아남은 종목만 담았습니다(생존편향). 같은 규칙을 실제 지수(" + names +
+      ", 가격지수)에 돌린 점선이 더 현실적인 기준입니다. 같은 기간 주문 장부 연 " + pct(px.same_period.order.cagr, 1) +
+      "(바스켓 " + pct(ordC, 1) + "), 구성 100% 연 " + pct(px.same_period.mix.cagr, 1) + "(바스켓 " + pct(mixC, 1) + ").";
   }
 
   function move(value) {
@@ -702,23 +747,33 @@
       say("분석이 3일 넘게 갱신되지 않아 이번에는 담지 않습니다.", true);
       return out;
     }
+    if (card.age_days) {
+      say("이 전망은 " + card.age_days + "일 전 분석입니다(오늘 갱신되지 않음). 3일까지는 그대로 쓰고, 넘기면 비중을 0으로 둡니다.");
+    }
+    var hcTxt = risk.hedge_corr == null ? "—" : Number(risk.hedge_corr).toFixed(2);
+    var hFull = risk.hedge_corr_full == null ? -0.2 : Number(risk.hedge_corr_full);
+    var hZero = risk.hedge_corr_zero == null ? 0.1 : Number(risk.hedge_corr_zero);
     if (card.code === "TMF" && !risk.hedge_on) {
-      say("TMF는 원래 주식이 빠질 때 오르는 '보험' 역할인데, 최근 3년은 주식과 같이 움직였습니다(상관 " +
-        (risk.hedge_corr == null ? "—" : Number(risk.hedge_corr).toFixed(2)) + ", 0보다 작아야 보험).");
-      say("보험 역할을 못 하면 손실만 키울 수 있어 전망과 상관없이 이번에는 담지 않습니다. 상관이 다시 음수가 되면 자동으로 담습니다.", true);
+      say("TMF는 원래 주식이 빠질 때 오르는 '보험' 역할인데, 최근 3년은 주식과 같이 움직였습니다(상관 " + hcTxt +
+        "). 상관이 " + hFull.toFixed(1) + " 이하면 다른 상품과 같은 위험 예산, +" + hZero.toFixed(1) + " 이상이면 0, 그 사이는 비례해서 줄입니다.");
+      say("보험 역할을 못 하면 손실만 키울 수 있어 전망과 상관없이 이번에는 담지 않습니다. 상관이 +" + hZero.toFixed(1) + " 아래로 내려오면 조금씩 담기 시작합니다.", true);
       return out;
     }
+    if (card.code === "TMF" && risk.hedge_scale != null && risk.hedge_scale < 1) {
+      say("주식 3종과 상관이 " + hcTxt + "로 0 근처라 TMF 위험 예산을 " + pct(risk.hedge_scale, 0, false) + "만 줍니다.");
+    }
     var tiltMove = move(card.tilt || 1);
+    var icTxt = card.ic == null ? "—" : (card.ic >= 0 ? "+" : "") + Number(card.ic).toFixed(2);
     if ((card.skill || 0) <= 0) {
-      say("이 사이트의 과거 예측은 실제 결과와 잘 맞지 않았습니다. 그래서 전망은 비중을 " +
+      say("하위 사이트 백테스트(과거 시점마다 다시 예측해 본 기록)에서 예측력(IC " + icTxt + ")이 0 이하였습니다. 그래서 전망은 비중을 " +
         (tiltMove ? "조금만 움직였습니다(" + tiltMove + ")." : "거의 바꾸지 않았습니다."));
     } else {
-      say("과거 예측이 어느 정도는 맞았지만 빗나간 폭도 커서 전망을 일부만 반영했습니다" +
+      say("백테스트 예측력(IC " + icTxt + ")은 플러스지만 빗나간 폭도 커서 전망을 일부만 반영했습니다" +
         (tiltMove ? " → 비중을 " + tiltMove + "." : "."));
     }
     if ((card.n_evaluated || 0) < 20) {
-      say((card.n_evaluated ? "실제로 채점된 예측이 " + card.n_evaluated + "건뿐이라" : "이 전망이 실제로 맞았는지 채점된 기록이 아직 없어") +
-        ", 기록이 쌓일 때까지 조심스럽게 반영합니다.");
+      say("백테스트와 별개로, 공개 후 실제로 채점된 예측은 " + (card.n_evaluated || 0) +
+        "건입니다. 20건이 쌓일 때까지 반영 비율을 한 번 더 반으로 줄입니다.");
     }
     if (card.prob_dd50_6 != null && card.prob_dd50_6 >= 0.08) {
       say("6개월 안에 반토막 날 확률이 " + pct(card.prob_dd50_6, 0, false) + "로 높아 기대수익을 절반으로 낮췄습니다.");
@@ -776,11 +831,12 @@
       canvas.__hit = null;
       return;
     }
-    var values = hist.map(function (row) { return Number(row.value); });
-    var base = Number(book.base) || values[0];
+    // 공개 장부에는 금액이 없다. 기준금액 대비 누적 수익률(ret)만 그린다.
+    var values = hist.map(function (row) { return Number(row.ret) || 0; });
+    var base = 0;
     var min = Math.min.apply(null, values.concat([base]));
     var max = Math.max.apply(null, values.concat([base]));
-    if (max - min < base * 0.001) { min -= base * 0.0005; max += base * 0.0005; }
+    if (max - min < 0.001) { min -= 0.0005; max += 0.0005; }
     var padL = 48, padR = 10, padT = 12, padB = 22;
     function xOf(i) { return padL + (view.w - padL - padR) * (i / (values.length - 1)); }
     function yOf(v) { return view.h - padB - (view.h - padT - padB) * ((v - min) / (max - min)); }
@@ -793,8 +849,8 @@
     ctx.setLineDash([]);
     ctx.fillStyle = colors.muted;
     ctx.font = "11px sans-serif";
-    ctx.fillText(usd(max, 2), 2, yOf(max) + 4);
-    ctx.fillText(usd(min, 2), 2, yOf(min));
+    ctx.fillText(pct(max, 2), 2, yOf(max) + 4);
+    ctx.fillText(pct(min, 2), 2, yOf(min));
     ctx.beginPath();
     ctx.strokeStyle = values[values.length - 1] >= base ? colors.up : cssVar("--down", "#d64545");
     ctx.lineWidth = 2;
@@ -815,8 +871,7 @@
     canvas.__hit = {
       kind: "line", padL: padL, padR: padR, padT: padT, padB: padB, n: values.length,
       tip: function (i) {
-        return hist[i].t + "\n평가금액  " + usd(values[i], 2) + " USDT\n순손익  " + usd(hist[i].net, 2, true) +
-          " (" + pct(hist[i].net / base, 2) + ")";
+        return hist[i].t + "\n누적 수익률  " + pctFine(values[i]);
       }
     };
     canvas.__paint = function (i) { drawBookChart(book, i); };
@@ -836,49 +891,53 @@
     }
     document.getElementById("bookAsOf").textContent = "갱신 " + book.asof + " · 시작 " + book.start;
     var p = book.pnl;
+    var acc = book.account || {};
     [
-      ["평가금액", usd(p.value, 2) + " USDT", "기준 " + usd(book.base, 0) + " USDT", ""],
-      ["순손익", usd(p.net, 2, true), pct(p.ret_base, 2), signCls(p.net)],
-      ["실현손익", usd(p.realized, 2, true), "청산된 손익", signCls(p.realized)],
-      ["평가손익", usd(p.unrealized, 2, true), "보유 포지션", signCls(p.unrealized)],
-      ["펀딩", usd(p.funding, 2, true), "받으면 +", signCls(p.funding)],
-      ["수수료", usd(-p.fee, 2, true), "체결 " + p.n_fills + "건", signCls(-p.fee)]
+      ["누적 수익률", pctFine(p.ret_base), "운용 기준금액 대비", signCls(p.ret_base)],
+      ["실현손익", pctFine(p.realized), "청산된 손익", signCls(p.realized)],
+      ["평가손익", pctFine(p.unrealized), "보유 포지션", signCls(p.unrealized)],
+      ["펀딩", pctFine(p.funding), "받으면 +", signCls(p.funding)],
+      ["수수료", pctFine(p.fee == null ? null : -p.fee), "체결 " + (p.n_fills || 0) + "건", signCls(p.fee == null ? null : -p.fee)],
+      ["실제 지갑 대비 노출", pct(acc.exposure_wallet, 0, false), "기준금액 대비 " + pct(p.gross_pct, 1, false), acc.exposure_wallet > 1 ? "down" : ""]
     ].forEach(function (item) { kpis.appendChild(kpi(item[0], item[1], item[2], item[3])); });
     var m = book.metrics || {};
+    var nd = m.n_days || 0;
     function n2(v) { return v == null ? "—" : Number(v).toFixed(2); }
+    function later(v, need, fmt) { return v == null ? "표본 부족 (" + nd + "/" + need + "일)" : fmt(v); }
     [
-      ["운용 일수", (m.n_days || 0) + "일"],
-      ["누적 수익률", pct(m.cum, 2)],
-      ["연환산 수익률", m.cagr == null ? "30일 이후" : pct(m.cagr, 1)],
-      ["연환산 변동성", m.vol == null ? "2일 이후" : pct(m.vol, 1, false)],
-      ["샤프 (rf 0)", m.sharpe == null ? "2일 이후" : n2(m.sharpe)],
-      ["소르티노", m.sortino == null ? "2일 이후" : n2(m.sortino)],
+      ["운용 일수", nd + "일"],
       ["최대낙폭", pct(m.maxdd, 2)],
+      ["연환산 수익률", later(m.cagr, 30, function (v) { return pct(v, 1); })],
+      ["연환산 변동성", later(m.vol, 20, function (v) { return pct(v, 1, false); })],
+      ["샤프 (rf 0)", later(m.sharpe, 20, n2)],
+      ["소르티노", later(m.sortino, 20, n2)],
       ["최고 / 최저 일", pct(m.best, 2) + " / " + pct(m.worst, 2)],
       ["플러스 일 비율", pct(m.win_rate, 0, false)],
-      ["총노출", usd(p.gross, 2) + " (" + pct(p.gross_pct, 1, false) + ")"],
-      ["누적 거래대금", usd(p.turnover, 2) + " USDT"],
-      ["레버리지 설정", (book.leverage || 1) + "배"]
+      ["이 장부 증거금 / 지갑", pct(acc.book_margin_use, 0, false)],
+      ["계좌 전체 증거금 / 지갑", pct(acc.account_margin_use, 0, false)],
+      ["한도(60%)까지 채우면", "증거금 " + pct(acc.cap_margin_use, 0, false)],
+      ["레버리지 · 회전", (book.leverage || 1) + "배 · 누적 " + pct(p.turnover_pct, 0, false)]
     ].forEach(function (item) {
       var cell = el("div");
       cell.appendChild(el("div", "k", item[0]));
       cell.appendChild(el("div", "v", item[1]));
       metricsHost.appendChild(cell);
     });
-    fillTable("posTbl", ["종목", "수량", "진입가", "현재가", "평가금액", "비중", "평가손익", "등락"], (book.positions || []).filter(function (row) {
-      return Math.abs(row.qty) > 0;
+    fillTable("posTbl", ["종목", "비중(기준금액)", "진입가", "현재가", "등락", "기여"], (book.positions || []).filter(function (row) {
+      return row.held;
     }).map(function (row) {
-      return [row.code, num(row.qty, 2), num(row.entry, 2), num(row.mark, 2), usd(row.notional, 2), pct(row.weight, 1, false),
-        usd(row.upnl, 3, true), pct(row.upnl_pct, 2)];
+      return [row.code, pct(row.weight, 1, false), num(row.entry, 2), num(row.mark, 2), pct(row.upnl_pct, 2), pctFine(row.contrib)];
     }));
-    fillTable("fillTbl", ["시각", "종목", "방향", "수량", "체결가", "금액", "수수료", "실현손익", "유형"], (book.fills || []).map(function (row) {
-      return [row.time, row.code, row.side === "BUY" ? "매수" : "매도", num(row.qty, 2), num(row.price, 2), usd(row.quote, 2),
-        usd(row.fee, 4), usd(row.realized, 3, true), row.maker ? "지정(메이커)" : "즉시(테이커)"];
+    fillTable("fillTbl", ["시각", "종목", "방향", "체결가", "비중", "수수료", "실현손익", "유형"], (book.fills || []).map(function (row) {
+      return [row.time, row.code, row.side === "BUY" ? "매수" : "매도", num(row.price, 2), pct(row.weight, 1, false),
+        row.fee_bp == null ? "—" : Number(row.fee_bp).toFixed(1) + "bp", pctFine(row.realized), row.maker ? "지정(메이커)" : "즉시(테이커)"];
     }));
-    var acc = book.account || {};
-    note.textContent = "수익률은 운용 기준금액 " + usd(book.base, 0) + " USDT 대비입니다. 계좌 USDT 지갑 " + usd(acc.wallet_usdt, 2) +
-      ", 사용 증거금 " + usd(acc.initial_margin, 2) + ", 주문 가능 " + usd(acc.available, 2) + " (계좌 전체 기준). " +
-      (acc.note || "") + " 샤프·변동성은 2일, 연환산 수익률은 30일이 쌓여야 의미가 있습니다.";
+    var warn = acc.cap_margin_use != null && acc.cap_margin_use > 0.8
+      ? " 총노출이 한도 60%까지 커지면 증거금이 지갑의 " + pct(acc.cap_margin_use, 0, false) + "가 되어, 같은 계좌의 다른 거래 여유가 거의 없습니다."
+      : "";
+    note.textContent = "수익률·비중은 운용 기준금액 대비이고, 기준금액은 실제 지갑의 " + pct(acc.base_vs_wallet, 0, false) +
+      "입니다(비중을 기준금액에 곱하므로 실제 지갑 대비 노출은 그만큼 큽니다)." + warn + " " + (acc.note || "") +
+      " 공개 페이지라 잔고·수량·금액은 싣지 않습니다. 변동성·샤프는 20일, 연환산 수익률은 30일이 쌓인 뒤에 냅니다.";
   }
 
   var LIVE_ACTION = { order: "주문", skip: "건너뜀", halt: "멈춤", none: "—" };
@@ -901,8 +960,8 @@
       ["목표 총노출", pct(live.target_gross, 1, false)],
       ["실제 총노출", pct(live.actual_gross, 1, false)],
       ["목표와 차이 합", pct(live.tracking_gap, 1, false)],
-      ["모든 슬리브에 필요한 지갑", live.min_equity_usdt ? ("약 " + num(live.min_equity_usdt, 0) + " USDT") : "—"],
-      ["지갑 충분", live.wallet_ok ? "예" : "아니오"]
+      ["최소 주문에 필요한 기준금액", live.base_need_ratio ? "기준금액의 " + pct(live.base_need_ratio, 0, false) : "—"],
+      ["기준금액으로 최소 주문 충족", (live.base_ok != null ? live.base_ok : live.wallet_ok) ? "예" : "아니오"]
     ].forEach(function (item) {
       var cell = el("div");
       cell.appendChild(el("div", "k", item[0]));
@@ -911,7 +970,7 @@
     });
     var reasons = live.rows.filter(function (row) { return row.reason; }).map(function (row) { return row.code + ": " + row.reason; });
     note.textContent = (live.halted ? live.halted + " " : "") +
-      (live.wallet_ok ? "" : "지갑이 작아 최소 주문 금액(5 USDT)에 못 미치는 슬리브가 있습니다. ") +
+      ((live.base_ok != null ? live.base_ok : live.wallet_ok) ? "" : "기준금액이 작아 최소 주문 금액(5 USDT)에 못 미치는 슬리브가 있습니다. ") +
       (reasons.length ? reasons.join(" · ") : "");
     fillTable("liveTbl", ["슬리브", "목표", "실제", "처리", "체결률", "슬리피지", "사유"], live.rows.map(function (row) {
       return [
@@ -968,9 +1027,11 @@
     [["mix", mixBook], ["order", orderBook]].forEach(function (pair) {
       var book = pair[1];
       var hist = book.hist || {};
-      document.getElementById(pair[0] + "Ret").textContent = pct(book.net_raw, 1);
+      // 크게 보여 줄 값은 예측력으로 깎은 기대수익. 전망을 그대로 믿은 값은 참고로만.
+      document.getElementById(pair[0] + "Ret").textContent = pct(book.net_shrunk, 1);
       document.getElementById(pair[0] + "RetSub").textContent =
-        "전망 " + pct(book.expected_raw, 1) + " − 펀딩 " + pct(book.funding, 2, false);
+        "예측력 반영 " + pct(book.expected_shrunk, 1) + " − 펀딩 " + pct(book.funding, 2, false) +
+        " · 전망 그대로면 " + pct(book.net_raw, 1);
       document.getElementById(pair[0] + "Vol").textContent = pct(book.ex_ante_vol, 1, false);
       document.getElementById(pair[0] + "VolSub").textContent =
         "검증 " + pct(hist.vol, 1, false) + " · 낙폭 " + pct(hist.maxdd, 0);
@@ -986,7 +1047,10 @@
     });
     orderSlices.push({ name: "현금", weight: Math.max(0, 1 - (Number(meta.gross) || 0)), color: SLEEVE_COLOR.cash });
     renderDonut("donutOrder", "legendOrder", orderSlices);
-    document.getElementById("upd").textContent = meta.generated_at ? meta.generated_at.replace("T", " ") : "";
+    var lb = data.live_book || {};
+    document.getElementById("upd").textContent =
+      (meta.generated_at ? "장부 " + meta.generated_at.replace("T", " ").replace("+09:00", "") : "") +
+      (lb.asof ? " · 계좌 " + lb.asof : "");
     var badge = document.getElementById("fresh");
     badge.textContent = meta.stance || "";
     badge.className = "badge" + (meta.stance === "관망" ? " stale" : "");
@@ -1015,12 +1079,14 @@
       var held = Math.abs(card.weight || 0) >= 0.005;
       head.appendChild(el("span", "pill " + (held ? "on" : "flat"), held ? "보유" : "현금"));
       box.appendChild(head);
-      box.appendChild(el("p", "regime", (card.regime || "") + (card.asof ? " · 분석 " + card.asof : "")));
+      var reg = el("p", "regime", (card.regime || "") + (card.asof ? " · 분석 " + card.asof : ""));
+      if (card.age_days) reg.appendChild(el("span", "age", " " + card.age_days + "일 전 전망"));
+      box.appendChild(reg);
       box.appendChild(el("p", "lead", card.headline || ""));
       box.appendChild(axisBar("6개월", card.exp6, fScale));
       box.appendChild(axisBar("12개월", card.exp12, fScale));
-      box.appendChild(axisBar("펀딩", -(card.funding_ann || 0), fScale));
-      box.appendChild(axisBar("주문", card.weight, wScale));
+      box.appendChild(axisBar("펀딩", -(card.funding_ann || 0), fScale, pct(-(card.funding_ann || 0), 1) + "/년"));
+      box.appendChild(axisBar("주문", card.weight, wScale, pct(card.weight, 1, false)));
       var plain = el("ul", "plain");
       plainNotes(card, data.risk || {}).forEach(function (item) {
         plain.appendChild(el("li", item.verdict ? "verdict" : null, item.text));
@@ -1028,6 +1094,7 @@
       box.appendChild(plain);
       var btn = el("button", "btn-ghost", "자세한 근거");
       btn.type = "button";
+      btn.setAttribute("data-label", "자세한 근거");
       btn.setAttribute("data-detail", "d-" + card.code);
       btn.setAttribute("aria-expanded", "false");
       box.appendChild(btn);
@@ -1089,7 +1156,9 @@
       hedgeNote.textContent = hc == null
         ? "TMF 헤지 조건: 상관을 잴 표본이 없어 담지 않습니다."
         : "TMF 헤지 조건: 최근 36개월 주식 3종 동일가중과 상관 " + Number(hc).toFixed(2) +
-          (risk.hedge_on ? " (음수) → 헤지로 담습니다." : " (0 이상) → 같이 떨어질 수 있어 담지 않습니다.");
+          " → 위험 예산 " + pct(risk.hedge_scale || 0, 0, false) + " (상관 " +
+          Number(risk.hedge_corr_full == null ? -0.2 : risk.hedge_corr_full).toFixed(1) + " 이하 100%, +" +
+          Number(risk.hedge_corr_zero == null ? 0.1 : risk.hedge_corr_zero).toFixed(1) + " 이상 0, 사이는 비례).";
     }
     var contrib = risk.risk_contrib || {};
     fillTable("riskTbl", ["슬리브", "36개월 수익", "사용 변동성", "위험균등", "전망 배수", "펀딩 배수", "합친 배수", "구성", "위험 기여", "주문"], sleeves.map(function (card) {
@@ -1132,7 +1201,9 @@
     if (willOpen) panel.removeAttribute("hidden");
     else panel.setAttribute("hidden", "");
     btn.setAttribute("aria-expanded", willOpen ? "true" : "false");
-    btn.textContent = willOpen ? "닫기" : "세부내역";
+    btn.textContent = willOpen ? "닫기" : (btn.getAttribute("data-label") || "세부내역");
+    // 숨겨져 있던 캔버스(종이 장부 등)는 폭이 0이라 열릴 때 다시 그린다.
+    if (willOpen && window.__book) paintCharts(window.__book);
   });
 
   var stored = localStorage.getItem("dream-etf-theme");

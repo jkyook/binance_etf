@@ -22,6 +22,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
+from pipeline.proxy import load_proxy  # noqa: E402
 from pipeline.book import (  # noqa: E402
     KST,
     SLEEVE_ORDER,
@@ -282,6 +283,19 @@ def public_view(book: Dict[str, Any], ledger: Dict[str, Any]) -> Dict[str, Any]:
         if os.path.exists(path):
             with open(path, "r", encoding="utf-8") as handle:
                 payload[key] = json.load(handle)
+    # 공개 규칙: 금액·잔고가 섞인 예전 형식이면 비율만 남긴다.
+    book_view = payload.get("live_book")
+    if isinstance(book_view, dict) and not book_view.get("public"):
+        from engine.live_report import public_view as live_public_view
+
+        payload["live_book"] = live_public_view(book_view)
+    live_view = payload.get("live")
+    if isinstance(live_view, dict) and "min_equity_usdt" in live_view:
+        need = float(live_view.pop("min_equity_usdt") or 0)
+        live_view.pop("wallet_ok", None)
+        base = float((book_view or {}).get("base") or 0) if isinstance(book_view, dict) else 0.0
+        live_view["base_need_ratio"] = (need / base) if base > 0 else None
+        live_view["base_ok"] = (need <= base) if base > 0 else None
     return payload
 
 
@@ -295,6 +309,7 @@ def run(offline: bool) -> Dict[str, Any]:
         marks,
         asof,
         now.isoformat(timespec="minutes"),
+        proxy=load_proxy(offline),
     )
     mark_prices = {
         code: float((marks.get(code) or {}).get("mark") or 0)

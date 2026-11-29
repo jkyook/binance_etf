@@ -155,3 +155,8 @@ canvas { cursor: crosshair; }
   h1 { font-size: 22px; }
   .top { padding: 10px 14px; }
 }
+
+/* 2026-11-30 리뷰: 슬리브 카드 막대에 값 표시, 오래된 전망 표시 */
+.row.slim-row.val-row { grid-template-columns: 52px 1fr 76px; }
+.row.slim-row.val-row b { font-size: 12px; font-weight: 600; color: var(--ink2); }
+.regime .age { color: var(--warn); font-weight: 600; }

@@ -1,7 +1,7 @@
 """dream-etf 장부 조립.
 
 1. 위험균등: 과거 36개월 월간 바스켓 수익으로 변동성·상관을 재고 롱온리 위험균등.
-   TMF 는 같은 36개월 동안 주식 3종과 상관이 음수일 때만 넣는다.
+   TMF 는 같은 36개월 주식 3종과의 상관이 낮을수록 위험 예산을 크게 준다(-0.2 이하 100%, +0.1 이상 0).
 2. 가감: 사이트 전망 배수(0.4~1.6) × 펀딩 배수(0~1.2). 합쳐서 0~1.6.
 3. 구성: 가감 뒤 합 100%로 다시 나눈 네 상품의 섞는 비율.
 4. 주문: 구성을 종목 25%, 총노출 60%, 예상 변동성 10% 안으로 줄인 비중. 나머지는 현금.
@@ -19,7 +19,8 @@ from pipeline.backtest import walk_forward
 from pipeline.config import (
     CORR,
     GROSS_CAP,
-    HEDGE_CORR_MAX,
+    HEDGE_CORR_FULL,
+    HEDGE_CORR_ZERO,
     HEDGE_SLEEVE,
     KELLY,
     KST,
@@ -35,7 +36,8 @@ from pipeline.config import (
     FEE_ONE_WAY,
     TILT_MAX,
 )
-from pipeline.factsheet import build_factsheet, path_stats, risk_grade
+from pipeline.factsheet import _beta, _wealth, build_factsheet, path_stats, risk_grade
+from pipeline.proxy import PROXY, PROXY_NAME, align, proxy_sleeves
 from pipeline.ledger import apply_mark, new_ledger
 from pipeline.risk import (
     base_allocation,
@@ -106,6 +108,7 @@ def build_book(
     marks: Dict[str, Dict[str, Any]],
     asof: str,
     generated_at: str,
+    proxy: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     prepared = [prepare_sleeve(code, sleeves[code], asof) for code in SLEEVE_ORDER]
     returns, stats = _risk_inputs(sleeves)
@@ -156,11 +159,17 @@ def build_book(
                 blocked = "주식 3종과의 상관을 잴 표본이 없어 헤지로 넣지 않습니다."
             else:
                 blocked = (
-                    "최근 %d개월 주식 3종과 상관이 %+.2f로 %.0f 이상이라 헤지 역할을 못 합니다. 비중을 0으로 둡니다."
-                    % (stats["n"], hedge_corr, HEDGE_CORR_MAX)
+                    "최근 %d개월 주식 3종과 상관이 %+.2f로 %+.2f 이상이라 헤지 역할을 못 합니다. 비중을 0으로 둡니다."
+                    % (stats["n"], hedge_corr, HEDGE_CORR_ZERO)
                 )
         else:
             multiplier = max(0.0, min(TILT_MAX, tilt["multiplier"] * carry))
+            scale = base_info.get("hedge_scale", 1.0)
+            if code == HEDGE_SLEEVE and scale < 1.0:
+                notes.append(
+                    "주식 3종과 상관 %+.2f라 TMF 위험 예산을 %.0f%%만 줍니다(%+.2f 이하 100%%, %+.2f 이상 0)."
+                    % (hedge_corr, scale * 100, HEDGE_CORR_FULL, HEDGE_CORR_ZERO)
+                )
         traded_raw[code] = base[code] * multiplier
         naive_raw[code] = (
             0.0 if row["stale"] else _naive_weight(row["mu_raw"], vols[code])
@@ -185,6 +194,7 @@ def build_book(
                 "industry_score": row["industry_score"],
                 "asof": row["asof"],
                 "stale": row["stale"],
+                "age_days": row.get("age_days"),
                 "etf_price": row["etf_price"],
                 "mark": mark_price,
                 "basis": basis,
@@ -242,6 +252,7 @@ def build_book(
     factsheet = build_factsheet(
         wf, mix, weights, mu_raw_map, mu_map, funding, mix_vol, pvol
     )
+    factsheet["proxy"] = _proxy_check(proxy, sleeves, funding, factsheet.get("path"))
     order_book = factsheet["books"]["order"]
     stance, headline, summary = _stance(gross, cards, base_info)
     return {
@@ -285,7 +296,9 @@ def build_book(
             "vols": vols,
             "hedge_corr": hedge_corr,
             "hedge_on": base_info["hedge_on"],
-            "hedge_corr_max": HEDGE_CORR_MAX,
+            "hedge_corr_full": HEDGE_CORR_FULL,
+            "hedge_corr_zero": HEDGE_CORR_ZERO,
+            "hedge_scale": base_info.get("hedge_scale", 0.0),
             "base_weights": base,
             "mix_weights": mix,
             "risk_contrib": risk_contributions(mix, vols, corr),
@@ -293,17 +306,62 @@ def build_book(
     }
 
 
+def _proxy_check(
+    proxy: Optional[Dict[str, Any]],
+    sleeves: Dict[str, Dict[str, Any]],
+    funding: Dict[str, float],
+    path: Optional[Dict[str, Any]],
+) -> Optional[Dict[str, Any]]:
+    """같은 규칙을 실제 지수(생존편향 없음)에 돌린 결과. 본 검증 경로에 선도 얹는다."""
+    psl = proxy_sleeves(proxy, sleeves)
+    returns = monthly_returns(psl) if psl else None
+    wf = walk_forward(returns, funding) if returns else None
+    if not wf:
+        return None
+    ends = wf["ends"]
+    out: Dict[str, Any] = {
+        "symbols": PROXY,
+        "names": PROXY_NAME,
+        "start": wf["start"],
+        "end": wf["end"],
+        "n_months": len(ends),
+        "turnover_yr": wf["turnover_yr"],
+        "hedge_share": wf["hedge_share"],
+    }
+    for key in ("order", "order_net", "mix", "bench"):
+        stats = path_stats(wf[key], ends)
+        if stats is not None and key != "bench":
+            stats["beta"] = _beta(wf[key], wf["bench"])
+        out[key] = stats
+    # 본 검증과 같은 기간(겹치는 달)만 다시 잰 값: 바스켓과 지수의 차이를 같은 잣대로 본다.
+    if path and path.get("months"):
+        months = path["months"]
+        pmonths = [wf["start"]] + ends
+        for key in ("order", "mix"):
+            path["proxy_" + key] = align(months, pmonths, _wealth(wf[key]))
+        start = months[0]
+        idx = [i for i, m in enumerate(ends) if m > start]
+        if idx:
+            sub_ends = [ends[i] for i in idx]
+            out["same_period"] = {
+                key: path_stats([wf[key][i] for i in idx], sub_ends)
+                for key in ("order", "mix")
+            }
+            out["same_period"]["start"] = start
+    return out
+
+
 RULES = [
     "거래 대상은 바이낸스 USD-M 트래디파이 무기한 DRAMUSDT, ARTYUSDT, XBIUSDT, TMFUSDT 뿐입니다. 숏은 열지 않습니다.",
     "기본 비중은 과거 36개월 월간 바스켓 수익의 변동성·상관으로 맞춘 롱온리 위험균등입니다. 매일 다시 잽니다.",
-    "TMF는 같은 36개월 동안 DRAM·ARTY·XBI 동일가중과 상관이 음수일 때만 담습니다. 상관이 양수면 헤지가 아니라 손실 자산이 됩니다.",
+    "TMF는 같은 36개월 DRAM·ARTY·XBI 동일가중과의 상관으로 위험 예산을 정합니다. -0.2 이하면 다른 상품과 같은 예산, +0.1 이상이면 0, 그 사이는 비례해 줄입니다. 0 한 점에서 켜고 끄면 추정 잡음에 들락날락합니다.",
     "각 사이트 전망은 그 비중을 0.4배에서 1.6배 사이에서만 가감합니다. 표본외 IC가 0 이하면 가감을 절반으로 줄입니다.",
     "롱이 내는 펀딩은 가정 샤프 %.1f에서 빼서 비중을 줄입니다(펀딩 배수 0~1.2). 전망·펀딩 배수를 합쳐 1.6배를 넘기지 않습니다."
     % PRIOR_SHARPE,
     "가감 뒤 구성을 예상 변동성 연 10%, 종목 25%, 총노출 60% 안에 맞게 줄입니다. 줄어든 만큼이 현금입니다.",
     "목표와 보유 차이가 지갑의 1%p 또는 최소 주문 금액보다 작으면 거래하지 않습니다. 목표가 0이면 항상 닫습니다.",
     "호가 스프레드 30bp 초과, 마크와 ETF 가격 차이 5% 초과, 주문이 24시간 거래대금의 5%를 넘으면 그 주문은 건너뜁니다.",
-    "규칙(위험균등·TMF 조건·한도·비용)은 1999년부터 매달 과거 자료만으로 다시 계산해 검증합니다. 전망 가감은 과거 기록이 없어 검증에서 빠집니다.",
+    "규칙(위험균등·TMF 조건·한도·비용)은 1999년부터 매달 과거 자료만으로 다시 계산해 검증합니다. 현재 구성종목 바스켓은 생존편향이 있어, 같은 규칙을 실제 지수(반도체·나스닥100·나스닥 바이오)에도 돌려 함께 보여 줍니다. 전망 가감은 과거 기록이 없어 검증에서 빠집니다.",
     "기각된 점예측 추종 비중은 비교용입니다. 주문으로 나가지 않습니다.",
 ]
 
@@ -357,14 +415,28 @@ def _stance(
             detail = "%s 분석이 3일을 넘겼거나 비어 있습니다." % ", ".join(missing)
         return ("관망", "현금을 유지합니다", detail)
     hedge = (
-        "TMF를 헤지로 함께 담았습니다."
+        ("TMF를 헤지로 함께 담았습니다."
+         if base_info.get("hedge_scale", 1.0) >= 1.0
+         else "TMF는 주식과 상관이 0 근처라 위험 예산의 %.0f%%만 담았습니다." % (base_info.get("hedge_scale", 0) * 100))
         if base_info["hedge_on"]
         else "TMF는 최근 주식과 같이 움직여 이번에는 담지 않았습니다."
+    )
+    old = [
+        "%s %d일 전" % (c["code"], c["age_days"])
+        for c in cards
+        if c.get("age_days") and not c["stale"]
+    ]
+    late = (
+        " 오늘 갱신되지 않은 전망이 있습니다(%s). 3일까지는 그대로 쓰고, 넘기면 비중을 0으로 둡니다."
+        % ", ".join(old)
+        if old
+        else ""
     )
     return (
         "운용",
         "위험균등에 전망·펀딩을 가감한 구성입니다",
         "과거 36개월 변동성·상관으로 위험균등 비중을 만들고, 각 사이트 전망과 펀딩 비용으로 그 비중만 늘리거나 줄였습니다. "
         + hedge
-        + " 예상 변동성이 연 10%를 넘으면 같은 비율로 줄이고 나머지는 현금입니다.",
+        + " 예상 변동성이 연 10%를 넘으면 같은 비율로 줄이고 나머지는 현금입니다."
+        + late,
     )

@@ -45,7 +45,7 @@
         <div class="legend-list" id="legendMix"></div>
       </div>
       <div class="pair">
-        <div><div class="k">펀딩 뺀 기대수익</div><div class="v" id="mixRet">—</div><div class="s" id="mixRetSub"></div></div>
+        <div><div class="k">기대수익 (예측력 반영·펀딩 뺀)</div><div class="v" id="mixRet">—</div><div class="s" id="mixRetSub"></div></div>
         <div><div class="k">예상 변동성</div><div class="v" id="mixVol">—</div><div class="s" id="mixVolSub"></div></div>
       </div>
     </article>
@@ -60,7 +60,7 @@
         <div class="legend-list" id="legendOrder"></div>
       </div>
       <div class="pair">
-        <div><div class="k">펀딩 뺀 기대수익</div><div class="v" id="orderRet">—</div><div class="s" id="orderRetSub"></div></div>
+        <div><div class="k">기대수익 (예측력 반영·펀딩 뺀)</div><div class="v" id="orderRet">—</div><div class="s" id="orderRetSub"></div></div>
         <div><div class="k">예상 변동성</div><div class="v" id="orderVol">—</div><div class="s" id="orderVolSub"></div></div>
       </div>
     </article>
@@ -71,7 +71,7 @@
       <h2>실계좌 성과</h2>
       <div class="head-actions">
         <span class="muted" id="bookAsOf"></span>
-        <button type="button" class="btn-ghost" data-detail="fillDetail" aria-expanded="false">체결 내역</button>
+        <button type="button" class="btn-ghost" data-detail="fillDetail" data-label="체결 내역" aria-expanded="false">체결 내역</button>
       </div>
     </div>
     <div class="kpi-row" id="bookKpis"></div>
@@ -139,7 +139,7 @@
       </div>
     </div>
     <p class="note">매달 그 시점까지의 36개월만 보고 비중을 다시 정했다면 어땠는지입니다. 오늘 비중을 과거에 그대로 둔 값이 아닙니다.</p>
-    <h3>누적 성과 <span class="muted">로그 눈금 · 1 = 시작 · 마우스를 올리면 그 달의 값</span></h3>
+    <h3>누적 성과 <span class="muted">로그 눈금 · 1 = 시작 · 점선 = 같은 규칙을 실제 지수에 돌린 값(생존편향 없음)</span></h3>
     <div class="chart-box tall"><canvas id="wealth"></canvas></div>
     <div class="legend" id="wealthLegend"></div>
     <div class="chart-grid">
@@ -169,6 +169,8 @@
     <p class="note" id="factNote"></p>
     <div id="factDetail" class="detail" hidden>
       <div class="split2" id="factBooks"></div>
+      <h3>바스켓 vs 지수 대용 <span class="muted">반도체·나스닥100·나스닥 바이오 + TMF 재구성</span></h3>
+      <div class="table-wrap"><table class="tbl" id="factProxy"></table></div>
       <h3>기간 수익률</h3>
       <div class="table-wrap"><table class="tbl" id="factPerf"></table></div>
       <h3>위험 지표</h3>
@@ -198,7 +200,7 @@
         <div id="heat" class="heat small"></div>
       </div>
     </div>
-    <p class="note">수익이 클수록, 변동성이 작을수록 좋습니다. 상관은 초록이 진할수록 같이 움직이고(분산 효과 작음), 빨강은 반대로 움직입니다. 칸에 마우스를 올리면 값이 나옵니다.</p>
+    <p class="note">수익이 클수록, 변동성이 작을수록 좋습니다. 상관은 주황이 진할수록 같이 움직이고(분산 효과 작음), 파랑은 반대로 움직입니다(분산 효과 큼). 칸에 마우스를 올리면 값이 나옵니다.</p>
     <div id="corrDetail" class="detail" hidden>
       <div class="table-wrap"><table class="tbl" id="corrTbl"></table></div>
     </div>
@@ -211,14 +213,15 @@
 
   <section class="card">
     <div class="card-head">
-      <h2>종이 장부</h2>
+      <h2>종이 장부 <span class="muted">비교용</span></h2>
       <div class="head-actions">
         <span class="muted" id="eqNote"></span>
-        <button type="button" class="btn-ghost" data-detail="daysDetail" aria-expanded="false">세부내역</button>
+        <button type="button" class="btn-ghost" data-detail="daysDetail" data-label="펼치기" aria-expanded="false">펼치기</button>
       </div>
     </div>
-    <div class="chart-box"><canvas id="eq"></canvas></div>
+    <p class="note">실주문과 같은 비중을 가상 10,000 USDT에 적용한 기록입니다. 실계좌 성과는 위 카드가 기준입니다.</p>
     <div id="daysDetail" class="detail" hidden>
+      <div class="chart-box"><canvas id="eq"></canvas></div>
       <div class="table-wrap"><table class="tbl" id="days"></table></div>
     </div>
   </section>
