@@ -944,13 +944,20 @@
     table.appendChild(body);
   }
 
+  function orderMode(live) {
+    if (!live) return "종이 장부만 (실계좌 주문 기록 없음)";
+    if (live.halted) return "멈춤 (HALT)";
+    var when = live.asof || live.date;
+    return (live.mode === "live" ? "실계좌 주문" : "종이 장부") + (when ? " · 최근 리밸런스 " + when : "");
+  }
+
   function render(data) {
     var meta = data.meta || {};
     document.getElementById("headline").textContent = meta.headline || "비중 없음";
     document.getElementById("summary").textContent = (meta.summary || "") +
       " 구성은 네 상품만으로 100%를 나눈 비율이고, 주문 장부는 그 구성을 연 변동성 10%에 맞게 줄여 실제로 내는 주문입니다.";
     document.getElementById("stanceNote").textContent =
-      "기준일 " + (meta.asof || "—") + " · 주문 모드 " + (meta.mode || "paper");
+      "기준일 " + (meta.asof || "—") + " · 주문 모드 " + orderMode(data.live);
 
     var ledger = data.ledger || {};
     var days = ledger.days || [];

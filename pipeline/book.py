@@ -250,7 +250,6 @@ def build_book(
             "project": "binance_etf",
             "generated_at": generated_at,
             "asof": asof,
-            "mode": "paper",
             "stance": stance,
             "headline": headline,
             "summary": summary,
