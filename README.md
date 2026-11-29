@@ -81,16 +81,18 @@ ETF_MODE=live ETF_LIVE_CONFIRM=YES python -m engine.rebalance --live
 
 종이 장부와 실계좌는 자동으로 붙지 않습니다. 실주문을 켠 뒤의 체결과 슬리피지는 거래소 기록이 기준입니다.
 
-## 모니터 배포
+## 모니터
 
-Vercel 프로젝트 루트는 `site/` 입니다.
+프로덕션: https://dream-etf.vercel.app/
+
+Vercel 프로젝트 `dream-etf` 의 Root Directory 는 `site` 입니다. 이 계정에는 GitHub 로그인 연결이 아직 없어, 저장소 푸시가 사이트를 자동으로 다시 배포하지는 않습니다. 분석을 갱신한 뒤에는 사이트를 다시 올립니다.
 
 ```bash
-cd site
-vercel --prod --yes --name dream-etf
+python pipeline/run_daily.py
+cd site && vercel deploy --prod --yes
 ```
 
-저장소가 연결되면 Actions가 `site/data/latest.json` 을 푸시할 때 사이트가 다시 배포됩니다. 연결 시 Root Directory 를 `site` 로 두세요.
+Vercel 대시보드에서 GitHub 계정을 연결하면 이후 푸시가 `site` 를 배포합니다.
 
 ## 테스트
 
