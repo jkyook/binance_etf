@@ -223,16 +223,26 @@ def skill_of(sleeve: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def port_vol(weights: Dict[str, float], vols: Dict[str, float]) -> float:
+SAMPLE_START = "2016-01"
+MIN_MONTHS = 36
+
+
+def port_vol(
+    weights: Dict[str, float],
+    vols: Dict[str, float],
+    corr: Optional[Dict[str, Dict[str, float]]] = None,
+) -> float:
+    matrix = corr or CORR
     variance = 0.0
     for left in SLEEVE_ORDER:
         for right in SLEEVE_ORDER:
+            pair = matrix.get(left) or {}
             variance += (
                 weights.get(left, 0.0)
                 * weights.get(right, 0.0)
                 * vols.get(left, 0.0)
                 * vols.get(right, 0.0)
-                * CORR[left][right]
+                * float(pair.get(right, CORR[left][right]))
             )
     if variance <= 0:
         variance = sum(
@@ -242,7 +252,9 @@ def port_vol(weights: Dict[str, float], vols: Dict[str, float]) -> float:
 
 
 def scale_weights(
-    weights: Dict[str, float], vols: Dict[str, float]
+    weights: Dict[str, float],
+    vols: Dict[str, float],
+    corr: Optional[Dict[str, Dict[str, float]]] = None,
 ) -> Dict[str, float]:
     scaled = {}
     for key in SLEEVE_ORDER:
@@ -252,11 +264,156 @@ def scale_weights(
     if gross > GROSS_CAP and gross > 0:
         factor = GROSS_CAP / gross
         scaled = {key: value * factor for key, value in scaled.items()}
-    vol = port_vol(scaled, vols)
+    vol = port_vol(scaled, vols, corr)
     if vol > TARGET_VOL and vol > 0:
         factor = TARGET_VOL / vol
         scaled = {key: value * factor for key, value in scaled.items()}
     return {key: (0.0 if abs(value) < DUST else value) for key, value in scaled.items()}
+
+
+def _month_levels(sleeve: Dict[str, Any]) -> Dict[str, float]:
+    levels: Dict[str, float] = {}
+    for row in sleeve.get("history_basket") or []:
+        if not isinstance(row, dict):
+            continue
+        month = str(row.get("d") or "")[:7]
+        value = _f(row.get("v"))
+        if len(month) == 7 and value is not None and value > 0:
+            levels[month] = value
+    return levels
+
+
+def estimate_sample(sleeves: Dict[str, Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """2016년 이후 월간 바스켓 수익으로 변동성·상관·기간 수익을 추정한다."""
+    levels = {code: _month_levels(sleeves.get(code) or {}) for code in SLEEVE_ORDER}
+    if any(len(levels[code]) < MIN_MONTHS for code in SLEEVE_ORDER):
+        return None
+    common = None
+    for code in SLEEVE_ORDER:
+        months = {month for month in levels[code] if month >= SAMPLE_START}
+        common = months if common is None else common & months
+    months = sorted(common or [])
+    if len(months) < MIN_MONTHS + 1:
+        return None
+    rets = {code: [] for code in SLEEVE_ORDER}
+    for prev, curr in zip(months, months[1:]):
+        for code in SLEEVE_ORDER:
+            rets[code].append(math.log(levels[code][curr] / levels[code][prev]))
+    count = len(rets["DRAM"])
+    if count < MIN_MONTHS:
+        return None
+    ann: Dict[str, float] = {}
+    sample_vol: Dict[str, float] = {}
+    corr: Dict[str, Dict[str, float]] = {code: {} for code in SLEEVE_ORDER}
+    means = {}
+    sds = {}
+    for code in SLEEVE_ORDER:
+        series = rets[code]
+        mean = sum(series) / count
+        var = sum((value - mean) ** 2 for value in series) / (count - 1)
+        sd = math.sqrt(max(var, 0.0))
+        means[code] = mean
+        sds[code] = sd
+        ann[code] = math.exp(mean * 12) - 1.0
+        sample_vol[code] = sd * math.sqrt(12.0)
+    for left in SLEEVE_ORDER:
+        for right in SLEEVE_ORDER:
+            if sds[left] <= 0 or sds[right] <= 0:
+                corr[left][right] = 1.0 if left == right else 0.0
+                continue
+            cov = sum(
+                (rets[left][i] - means[left]) * (rets[right][i] - means[right])
+                for i in range(count)
+            ) / (count - 1)
+            corr[left][right] = cov / (sds[left] * sds[right])
+    return {
+        "start": months[0],
+        "end": months[-1],
+        "n_months": count,
+        "ann_return": ann,
+        "sample_vol": sample_vol,
+        "corr": corr,
+    }
+
+
+def equal_risk_weights(
+    vols: Dict[str, float], corr: Dict[str, Dict[str, float]]
+) -> Dict[str, float]:
+    """롱온리 위험균등. 상관과 변동성만 쓰고 기대수익은 넣지 않는다."""
+    codes = [code for code in SLEEVE_ORDER if vols.get(code, 0.0) > 0]
+    out = {code: 0.0 for code in SLEEVE_ORDER}
+    count = len(codes)
+    if count == 0:
+        return out
+    inverse = [1.0 / vols[code] for code in codes]
+    total = sum(inverse)
+    weights = {code: value / total for code, value in zip(codes, inverse)}
+    for _ in range(60):
+        marginal = {}
+        for left in codes:
+            marginal[left] = sum(
+                weights[right] * vols[left] * vols[right] * corr[left][right]
+                for right in codes
+            )
+        variance = sum(weights[code] * marginal[code] for code in codes)
+        if variance <= 1e-12:
+            break
+        target = variance / count
+        for code in codes:
+            contribution = weights[code] * marginal[code]
+            if contribution <= 1e-12:
+                weights[code] *= 1.5
+            else:
+                weights[code] *= target / contribution
+            if weights[code] < 0:
+                weights[code] = 0.0
+        total = sum(weights.values())
+        if total <= 0:
+            break
+        for code in codes:
+            weights[code] /= total
+    out.update(weights)
+    return out
+
+
+def tilt_multiplier(
+    mu_raw: float,
+    skill: float,
+    ann_return: Optional[float],
+    avg_corr: Optional[float],
+) -> Dict[str, Any]:
+    """위험균등 비중에 분석 전망을 곱한다. 부호를 뒤집거나 숏을 만들지는 않는다."""
+    notes: List[str] = []
+    score = max(-1.0, min(1.0, mu_raw / 0.08))
+    if skill <= 0:
+        score *= 0.5
+        cred = 0.30
+        notes.append("표본외 IC가 0 이하라 분석 가감은 원시 전망의 절반, 강도 30%만 적용합니다.")
+    else:
+        cred = 0.40 + 0.45 * min(1.0, skill / 0.20)
+        notes.append("분석 가감 강도는 %.0f%%입니다." % (cred * 100))
+    multiplier = max(0.40, min(1.60, 1.0 + 0.50 * score * cred))
+    hedge_cut = False
+    if (
+        ann_return is not None
+        and ann_return < 0
+        and mu_raw < 0
+        and avg_corr is not None
+        and avg_corr > -0.05
+    ):
+        multiplier *= 0.55
+        hedge_cut = True
+        notes.append(
+            "2016년 이후 수익이 %+.0f%%이고 나머지와의 평균 상관이 %+.2f입니다. "
+            "헤지가 아니므로 위험균등 비중을 더 줄입니다." % (ann_return * 100, avg_corr)
+        )
+    return {
+        "multiplier": multiplier,
+        "score": score,
+        "cred": cred,
+        "hedge_cut": hedge_cut,
+        "notes": notes,
+    }
 
 
 def _vol_of(sleeve: Dict[str, Any], price: float, horizon6: Dict[str, Any]) -> float:
@@ -356,7 +513,15 @@ def build_book(
     generated_at: str,
 ) -> Dict[str, Any]:
     prepared = [_prepare(code, sleeves[code], asof) for code in SLEEVE_ORDER]
-    vols = {row["code"]: row["vol"] for row in prepared}
+    sample = estimate_sample(sleeves)
+    corr = sample["corr"] if sample else CORR
+    vols = {}
+    for row in prepared:
+        code = row["code"]
+        forward = row["vol"]
+        realized = (sample or {}).get("sample_vol", {}).get(code) if sample else None
+        vols[code] = max(forward, realized or 0.0)
+    base = equal_risk_weights(vols, corr)
 
     traded_raw: Dict[str, float] = {}
     naive_raw: Dict[str, float] = {}
@@ -367,23 +532,36 @@ def build_book(
         funding = _f(mark.get("funding_ann")) or 0.0
         hurdle = HURDLE_ANN + max(0.0, funding)
         mu = row["mu_raw"] * row["skill_detail"]["skill"]
-        # 6개월 안에 -50% 경로 확률이 높으면 롱 기대를 한 번 더 깎는다.
         dd = row.get("prob_dd50_6")
         if mu > 0 and dd is not None and dd >= 0.08:
             mu *= 0.5
             row["skill_detail"]["notes"].append(
                 "6개월 안에 고점 대비 -50%% 경로 확률이 %.0f%%라 롱 기대를 반으로 줄입니다." % (dd * 100)
             )
-        blocked = _gate(row, mu, hurdle)
-        weight_raw = 0.0 if blocked else _raw_weight(mu, row["vol"], row["allow_short"])
-        if blocked is None and weight_raw == 0.0 and mu < 0:
-            blocked = "숏은 열지 않습니다."
-        traded_raw[code] = weight_raw
-        # 기각된 안은 점예측을 그대로 믿을 때의 부호와 크기다. 거래하지 않는다.
-        naive_mu = row["mu_raw"]
+        others = [other for other in SLEEVE_ORDER if other != code]
+        avg_corr = sum(corr[code][other] for other in others) / len(others)
+        ann_return = (sample or {}).get("ann_return", {}).get(code) if sample else None
         if row["stale"]:
-            naive_mu = 0.0
-        naive_raw[code] = _raw_weight(naive_mu, row["vol"], True)
+            tilt = {
+                "multiplier": 0.0,
+                "score": 0.0,
+                "cred": 0.0,
+                "hedge_cut": False,
+                "notes": ["분석일이 3일을 넘겨 이 슬리브 비중을 0으로 둡니다."],
+            }
+        else:
+            tilt = tilt_multiplier(
+                row["mu_raw"], row["skill_detail"]["skill"], ann_return, avg_corr
+            )
+        traded_raw[code] = 0.0 if row["stale"] else base[code] * tilt["multiplier"]
+        naive_mu = 0.0 if row["stale"] else row["mu_raw"]
+        naive_raw[code] = _raw_weight(naive_mu, vols[code], True)
+        row["tilt"] = tilt
+        row["avg_corr"] = avg_corr
+        row["ann_return"] = ann_return
+        row["base_weight"] = base[code]
+        row["mu_used"] = mu
+        row["hurdle"] = hurdle
         basis = None
         mark_price = _f(mark.get("mark"))
         if mark_price and row["etf_price"]:
@@ -417,22 +595,33 @@ def build_book(
                 "n_evaluated": row["skill_detail"]["n_evaluated"],
                 "cover80": row["skill_detail"]["cover80"],
                 "bias": row["skill_detail"]["bias"],
-                "notes": row["skill_detail"]["notes"],
-                "blocked": blocked,
+                "notes": row["skill_detail"]["notes"] + row["tilt"]["notes"],
+                "blocked": row["tilt"]["notes"][-1] if row["stale"] else None,
                 "industry_score": row["industry_score"],
+                "base_weight": row["base_weight"],
+                "multiplier": row["tilt"]["multiplier"],
+                "ann_return": row["ann_return"],
+                "avg_corr": row["avg_corr"],
+                "sample_vol": vols[code],
             }
         )
 
-    weights = scale_weights(traded_raw, vols)
-    naive = scale_weights(naive_raw, vols)
+    mix_total = sum(max(0.0, traded_raw[code]) for code in SLEEVE_ORDER)
+    mix = {
+        code: (traded_raw[code] / mix_total if mix_total > 0 else 0.0)
+        for code in SLEEVE_ORDER
+    }
+    weights = scale_weights(mix, vols, corr)
+    naive = scale_weights(naive_raw, vols, corr)
     for card in cards:
+        card["mix_weight"] = mix[card["code"]]
         card["weight"] = weights[card["code"]]
         card["naive_weight"] = naive[card["code"]]
         card["text"] = _blurb(card)
 
     gross = sum(abs(weights[k]) for k in SLEEVE_ORDER)
     net = sum(weights[k] for k in SLEEVE_ORDER)
-    pvol = port_vol(weights, vols)
+    pvol = port_vol(weights, vols, corr)
     mu_port = sum(
         weights[k] * next(c["mu"] for c in cards if c["code"] == k)
         for k in SLEEVE_ORDER
@@ -462,19 +651,30 @@ def build_book(
         "naive_weights": naive,
         "sleeves": cards,
         "rules": RULES,
+        "risk": {
+            "method": "롱온리 위험균등 후 분석 가감",
+            "sample_start": sample["start"] if sample else None,
+            "sample_end": sample["end"] if sample else None,
+            "n_months": sample["n_months"] if sample else 0,
+            "codes": list(SLEEVE_ORDER),
+            "corr": [
+                [corr[left][right] for right in SLEEVE_ORDER] for left in SLEEVE_ORDER
+            ],
+            "base_weights": base,
+            "mix_weights": mix,
+        },
     }
 
 
 RULES = [
     "거래 대상은 바이낸스 USD-M 트래디파이 무기한 DRAMUSDT, ARTYUSDT, XBIUSDT, TMFUSDT 뿐입니다.",
-    "6개월 기대는 복리로 연율화하고 12개월 기대와 65:35로 섞습니다. 3년·5년 수치는 보유 이유로 쓰지 않습니다.",
-    "앙상블 IC가 0 이하면 그 슬리브의 타이밍 신호는 버립니다. 사이트 파이프라인과 같은 규칙입니다.",
-    "IC가 플러스여도 반영 비율은 0.35를 넘지 않고, 예측 수준이 실현과 어긋나면 더 깎습니다.",
-    "실전 채점이 20건 미만이면 반영 비율을 반으로 줄입니다. 지금은 네 사이트 모두 채점 전입니다.",
-    "깎은 연 기대가 2%(펀딩이 양수면 그 비용까지)를 넘지 못하면 거래하지 않습니다.",
-    "숏은 열지 않습니다. TMF는 상품 자체가 약 3배라 작은 음수 기대로 숏을 정당화하지 않습니다.",
-    "개별 비중 25%, 총노출 60%, 포트폴리오 예상 변동성 연 10%를 넘기면 비율대로 줄입니다.",
-    "업황 점수와 사이클 문장은 화면에만 둡니다. IC가 없는 신호를 살리지는 않습니다.",
+    "기본 비중은 2016년 이후 월간 바스켓 수익의 변동성과 상관으로 맞춘 롱온리 위험균등입니다. 기대수익은 이 단계에 넣지 않습니다.",
+    "위험균등 비중을 합이 1이 되도록 다시 나눈 값이 네 상품의 구성입니다.",
+    "각 사이트 전망은 그 구성을 0.4배에서 1.6배 사이에서만 가감합니다. 연 8% 기대를 가감 만점으로 봅니다.",
+    "표본외 IC가 0 이하면 그 가감을 절반으로 줄입니다. IC가 있어도 반영 강도는 0.85를 넘기지 않습니다.",
+    "2016년 이후 수익이 음수이고 다른 슬리브와 평균 상관이 -0.05보다 높으면 헤지로 보지 않고 비중을 한 번 더 줄입니다.",
+    "가감 뒤 구성을 예상 변동성 연 10%, 종목 25%, 총노출 60% 안에 맞게 줄입니다. 줄어든 만큼이 현금입니다.",
+    "숏은 열지 않습니다.",
     "기각된 점예측 추종 비중은 비교용입니다. 주문으로 나가지 않습니다.",
 ]
 
@@ -488,36 +688,41 @@ def _blurb(card: Dict[str, Any]) -> str:
         % (card["exp6"] * 100, card["exp12"] * 100, card["mu_raw"] * 100)
     )
     parts.append("변동성은 연 %.0f%%로 봅니다." % (card["vol"] * 100))
+    if card.get("ann_return") is not None:
+        parts.append(
+            "2016년 이후 바스켓 수익은 연 %+.0f%%, 나머지와 평균 상관은 %+.2f입니다."
+            % (card["ann_return"] * 100, card.get("avg_corr") or 0)
+        )
+    parts.append(
+        "위험균등 구성 %.0f%%에 분석 배수 %.2f를 곱해 구성 %.0f%%가 됐고, 변동성 한도 뒤 주문 비중은 %.0f%%입니다."
+        % (
+            card.get("base_weight", 0) * 100,
+            card.get("multiplier", 0),
+            card.get("mix_weight", 0) * 100,
+            card.get("weight", 0) * 100,
+        )
+    )
     parts.extend(card["notes"])
     if card["blocked"]:
         parts.append(card["blocked"])
-    else:
-        parts.append("목표 비중은 %+.1f%%입니다." % (card["weight"] * 100))
     if card["basis"] is not None and abs(card["basis"]) >= 0.01:
         parts.append("바이낸스 마크가 ETF 가격 대비 %+.2f%%입니다." % (card["basis"] * 100))
     return " ".join(parts)
 
 
 def _stance(gross: float, cards: List[Dict[str, Any]]) -> tuple:
-    fresh = [c["code"] for c in cards if not c["stale"]]
-    if len(fresh) < len(cards):
-        missing = [c["code"] for c in cards if c["stale"]]
-        return (
-            "관망",
-            "오래되거나 비어 있는 분석이 있어 현금을 유지합니다",
-            "%s 분석이 3일을 넘겼거나 비어 있습니다. 그 상태로는 비중을 두지 않습니다." % ", ".join(missing),
-        )
     if gross < 0.02:
-        return (
-            "관망",
-            "현금을 유지합니다",
-            "네 곳의 전망을 표본외 성적과 거래 비용으로 깎으면, 오늘 선물 포지션을 열 근거가 남지 않습니다. "
-            "점예측만 따라간 비교 비중은 아래에 따로 두었고 주문하지 않습니다.",
-        )
+        missing = [c["code"] for c in cards if c["stale"]]
+        detail = "분석이 비어 비중을 두지 않습니다."
+        if missing:
+            detail = "%s 분석이 3일을 넘겼거나 비어 있습니다." % ", ".join(missing)
+        return ("관망", "현금을 유지합니다", detail)
     return (
         "운용",
-        "문턱을 넘긴 슬리브만 소액으로 둡니다",
-        "반영 비율과 연 2% 문턱을 통과한 기대만 변동성 한도 안에서 보유합니다. 나머지는 현금입니다.",
+        "위험균등에 분석을 가감한 구성입니다",
+        "2016년 이후 수익·변동성·상관으로 네 상품의 위험균등 비중을 만들고, "
+        "각 사이트 전망으로 그 비중만 늘리거나 줄였습니다. "
+        "포트폴리오 예상 변동성이 연 10%를 넘으면 같은 비율로 줄이고 나머지는 현금입니다.",
     )
 
 

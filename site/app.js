@@ -170,7 +170,9 @@
         ["반영 비율", pct(card.skill, 0, false)],
         ["깎은 기대", pct(card.mu, 2)],
         ["변동성", pct(card.vol, 0, false)],
-        ["거래 비중", pct(card.weight, 1)],
+        ["위험균등", pct(card.base_weight, 0)],
+        ["구성", pct(card.mix_weight, 0)],
+        ["주문 비중", pct(card.weight, 1)],
         ["기각된 안", pct(card.naive_weight, 1)],
         ["마크/ETF", card.basis == null ? "—" : pct(card.basis, 2)]
       ].forEach(function (pair) {
@@ -216,6 +218,57 @@
       body.appendChild(tr);
     });
     table.appendChild(body);
+
+    var risk = data.risk || {};
+    var riskNote = document.getElementById("riskNote");
+    if (riskNote) {
+      riskNote.textContent = risk.n_months
+        ? (risk.sample_start + " ~ " + risk.sample_end + " · " + risk.n_months + "개월")
+        : "표본 부족, 기본 상관을 사용";
+    }
+    var riskTbl = document.getElementById("riskTbl");
+    if (riskTbl) {
+      riskTbl.innerHTML = "";
+      var head = el("tr");
+      ["슬리브", "기간 수익", "사용 변동성", "위험균등", "분석 배수", "구성", "주문"].forEach(function (name) {
+        head.appendChild(el("th", null, name));
+      });
+      var thead = el("thead");
+      thead.appendChild(head);
+      riskTbl.appendChild(thead);
+      var body = el("tbody");
+      sleeves.forEach(function (card) {
+        var tr = el("tr");
+        [card.code, pct(card.ann_return, 0), pct(card.sample_vol, 0, false), pct(card.base_weight, 0),
+          card.multiplier == null ? "—" : Number(card.multiplier).toFixed(2),
+          pct(card.mix_weight, 0), pct(card.weight, 1)].forEach(function (value) {
+          tr.appendChild(el("td", null, value));
+        });
+        body.appendChild(tr);
+      });
+      riskTbl.appendChild(body);
+    }
+    var corrTbl = document.getElementById("corrTbl");
+    if (corrTbl && risk.corr) {
+      corrTbl.innerHTML = "";
+      var codes = risk.codes || ORDER;
+      var hr = el("tr");
+      hr.appendChild(el("th", null, "상관"));
+      codes.forEach(function (code) { hr.appendChild(el("th", null, code)); });
+      var ch = el("thead");
+      ch.appendChild(hr);
+      corrTbl.appendChild(ch);
+      var cb = el("tbody");
+      codes.forEach(function (code, i) {
+        var tr = el("tr");
+        tr.appendChild(el("td", null, code));
+        (risk.corr[i] || []).forEach(function (value) {
+          tr.appendChild(el("td", null, Number(value).toFixed(2)));
+        });
+        cb.appendChild(tr);
+      });
+      corrTbl.appendChild(cb);
+    }
 
     var rules = document.getElementById("rules");
     rules.innerHTML = "";

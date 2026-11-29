@@ -151,6 +151,11 @@ def _trim_sleeve(raw: Dict[str, Any]) -> Dict[str, Any]:
             "n_evaluated": track.get("n_evaluated"),
             "by_horizon": track.get("by_horizon"),
         },
+        "history_basket": [
+            {"d": row.get("d"), "v": row.get("v")}
+            for row in (raw.get("history_basket") or [])
+            if str(row.get("d") or "")[:7] >= "2015-01" and row.get("v")
+        ],
     }
 
 

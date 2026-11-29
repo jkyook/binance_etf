@@ -35,7 +35,17 @@
       <span class="muted">실선 = 주문 목표 · 흐린 막대 = 점예측을 그대로 믿었을 때(주문 안 함)</span>
     </div>
     <div id="weights"></div>
-    <p class="note">개별 25%, 총노출 60%, 예상 변동성 연 10%를 넘으면 줄입니다. 숏은 열지 않습니다.</p>
+    <p class="note">막대는 변동성 한도를 적용한 주문 비중입니다. 구성 자체는 아래 표의 위험균등·분석 가감입니다.</p>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>수익 · 변동성 · 상관</h2>
+      <span class="muted" id="riskNote"></span>
+    </div>
+    <div class="table-wrap"><table class="tbl" id="riskTbl"></table></div>
+    <div class="table-wrap"><table class="tbl" id="corrTbl"></table></div>
+    <p class="note">월간 재구성 바스켓 기준입니다. ETF 상장 전 구간이 들어 있고, 생존편향이 있습니다. 위험균등은 이 상관과 변동성만 사용합니다.</p>
   </section>
 
   <section>

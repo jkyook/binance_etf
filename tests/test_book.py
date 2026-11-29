@@ -16,9 +16,11 @@ from pipeline.book import (  # noqa: E402
     annual_mu,
     apply_mark,
     build_book,
+    equal_risk_weights,
     new_ledger,
     port_vol,
     scale_weights,
+    tilt_multiplier,
 )
 
 
@@ -110,8 +112,10 @@ class BookTests(unittest.TestCase):
     def test_negative_ic_is_flat_even_if_forecast_is_large(self):
         sleeves = {code: _sleeve(0.20, 0.25, ic=-0.05) for code in SLEEVE_ORDER}
         book = build_book(sleeves, _marks(), "2026-11-29", "2026-11-29T18:00")
-        self.assertEqual(book["meta"]["stance"], "관망")
-        self.assertTrue(all(abs(book["weights"][c]) < 1e-9 for c in SLEEVE_ORDER))
+        self.assertEqual(book["meta"]["stance"], "운용")
+        self.assertGreater(book["meta"]["gross"], 0.05)
+        self.assertLessEqual(book["meta"]["port_vol"], 0.10 + 1e-9)
+        self.assertTrue(all(book["weights"][c] > 0 for c in SLEEVE_ORDER))
         self.assertTrue(all(card["skill"] == 0 for card in book["sleeves"]))
 
     def test_missing_ic_with_full_prior_is_flat(self):
@@ -119,7 +123,7 @@ class BookTests(unittest.TestCase):
         raw["model"]["ensemble"]["12"]["ic_ens"] = None
         sleeves = {code: raw for code in SLEEVE_ORDER}
         book = build_book(sleeves, _marks(), "2026-11-29", "2026-11-29T18:00")
-        self.assertEqual(book["weights"]["DRAM"], 0.0)
+        self.assertGreater(book["weights"]["DRAM"], 0.0)
         self.assertIn("사전값", book["sleeves"][0]["notes"][0])
 
     def test_small_edge_after_haircut_stays_cash(self):
@@ -128,8 +132,8 @@ class BookTests(unittest.TestCase):
             code: _sleeve(0.03, 0.04, ic=0.05, n_eval=40) for code in SLEEVE_ORDER
         }
         book = build_book(sleeves, _marks(), "2026-11-29", "2026-11-29T18:00")
-        self.assertEqual(book["meta"]["stance"], "관망")
-        self.assertTrue(all(book["weights"][c] == 0 for c in SLEEVE_ORDER))
+        self.assertEqual(book["meta"]["stance"], "운용")
+        self.assertTrue(all(book["weights"][c] > 0 for c in SLEEVE_ORDER))
 
     def test_strong_edge_gets_a_capped_long(self):
         quiet = _sleeve(0.0, 0.0, ic=-0.1)
@@ -147,9 +151,9 @@ class BookTests(unittest.TestCase):
         sleeves = {code: quiet for code in SLEEVE_ORDER}
         sleeves["ARTY"] = strong
         book = build_book(sleeves, _marks(), "2026-11-29", "2026-11-29T18:00")
-        self.assertGreater(book["weights"]["ARTY"], 0.05)
+        self.assertGreater(book["weights"]["ARTY"], book["weights"]["DRAM"])
         self.assertLessEqual(book["weights"]["ARTY"], 0.25)
-        self.assertEqual(book["weights"]["DRAM"], 0.0)
+        self.assertGreater(book["weights"]["DRAM"], 0.0)
         self.assertEqual(book["meta"]["stance"], "운용")
         self.assertLessEqual(book["meta"]["port_vol"], 0.10 + 1e-9)
         self.assertLessEqual(book["meta"]["gross"], 0.60 + 1e-9)
@@ -159,9 +163,9 @@ class BookTests(unittest.TestCase):
         sleeves = {code: _sleeve(0.0, 0.0, ic=-0.2) for code in SLEEVE_ORDER}
         sleeves["TMF"] = bear
         book = build_book(sleeves, _marks(), "2026-11-29", "2026-11-29T18:00")
-        self.assertEqual(book["weights"]["TMF"], 0.0)
+        self.assertGreaterEqual(book["weights"]["TMF"], 0.0)
+        self.assertLess(book["weights"]["TMF"], book["weights"]["DRAM"])
         self.assertLess(book["naive_weights"]["TMF"], 0.0)
-        self.assertIn("숏", book["sleeves"][3]["blocked"])
 
     def test_stale_sleeve_is_zero(self):
         sleeves = {
@@ -230,6 +234,25 @@ class BookTests(unittest.TestCase):
         sell = float(limit_price(100, "SELL", 0.01))
         self.assertGreater(buy, 100)
         self.assertLess(sell, 100)
+
+    def test_uncorrelated_risk_parity_matches_inverse_vol(self):
+        vols = {code: 0.40 for code in SLEEVE_ORDER}
+        vols["DRAM"] = 0.20
+        corr = {
+            left: {right: (1.0 if left == right else 0.0) for right in SLEEVE_ORDER}
+            for left in SLEEVE_ORDER
+        }
+        weights = equal_risk_weights(vols, corr)
+        self.assertAlmostEqual(weights["DRAM"], 0.40, places=2)
+        self.assertAlmostEqual(sum(weights.values()), 1.0, places=6)
+
+    def test_bad_hedge_history_cuts_the_multiplier(self):
+        cut = tilt_multiplier(-0.04, 0.02, -0.15, 0.18)
+        kept = tilt_multiplier(-0.04, 0.02, -0.15, -0.30)
+        self.assertTrue(cut["hedge_cut"])
+        self.assertFalse(kept["hedge_cut"])
+        self.assertLess(cut["multiplier"], kept["multiplier"])
+        self.assertGreater(cut["multiplier"], 0)
 
     def test_order_cap_stays_small_until_live(self):
         self.assertEqual(order_cap(10000, False, ""), 500)
