@@ -510,6 +510,7 @@
       { name: "변동성", color: colors.order, values: ORDER.map(function (code) { return sleeveField(sleeves, code, "vol"); }) }
     ], { signed: false, percent: true });
     drawEquity((data.ledger || {}).days || [], null);
+    drawBookChart(data.live_book, null);
   }
 
   function sleeveField(sleeves, code, key) {
@@ -682,6 +683,138 @@
     }
   }
 
+  function usd(value, digits, signed) {
+    if (value == null || !isFinite(value)) return "—";
+    var n = Number(value);
+    var body = Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+    if (signed) return (n > 0 ? "+" : n < 0 ? "−" : "") + body;
+    return (n < 0 ? "−" : "") + body;
+  }
+
+  function signCls(value) {
+    if (value == null || !isFinite(value) || Math.abs(value) < 1e-9) return "";
+    return value > 0 ? "up" : "down";
+  }
+
+  function drawBookChart(book, hoverIndex) {
+    var canvas = document.getElementById("bookChart");
+    if (!canvas) return;
+    var view = setupCanvas(canvas);
+    var ctx = view.ctx;
+    var colors = palette();
+    var hist = (book && book.history) || [];
+    if (hist.length < 2) {
+      ctx.fillStyle = colors.muted;
+      ctx.font = "13px sans-serif";
+      ctx.fillText("기록이 두 점 이상 쌓이면 평가금액 곡선이 그려집니다.", 12, 28);
+      canvas.__hit = null;
+      return;
+    }
+    var values = hist.map(function (row) { return Number(row.value); });
+    var base = Number(book.base) || values[0];
+    var min = Math.min.apply(null, values.concat([base]));
+    var max = Math.max.apply(null, values.concat([base]));
+    if (max - min < base * 0.001) { min -= base * 0.0005; max += base * 0.0005; }
+    var padL = 48, padR = 10, padT = 12, padB = 22;
+    function xOf(i) { return padL + (view.w - padL - padR) * (i / (values.length - 1)); }
+    function yOf(v) { return view.h - padB - (view.h - padT - padB) * ((v - min) / (max - min)); }
+    ctx.strokeStyle = colors.line;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.moveTo(padL, yOf(base));
+    ctx.lineTo(view.w - padR, yOf(base));
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = colors.muted;
+    ctx.font = "11px sans-serif";
+    ctx.fillText(usd(max, 2), 2, yOf(max) + 4);
+    ctx.fillText(usd(min, 2), 2, yOf(min));
+    ctx.beginPath();
+    ctx.strokeStyle = values[values.length - 1] >= base ? colors.up : cssVar("--down", "#d64545");
+    ctx.lineWidth = 2;
+    values.forEach(function (v, i) { if (i === 0) ctx.moveTo(xOf(i), yOf(v)); else ctx.lineTo(xOf(i), yOf(v)); });
+    ctx.stroke();
+    if (hoverIndex != null && values[hoverIndex] != null) {
+      ctx.fillStyle = colors.ink;
+      ctx.beginPath();
+      ctx.arc(xOf(hoverIndex), yOf(values[hoverIndex]), 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = colors.muted;
+    ctx.textAlign = "left";
+    ctx.fillText(hist[0].t, padL, view.h - 6);
+    ctx.textAlign = "right";
+    ctx.fillText(hist[hist.length - 1].t, view.w - padR, view.h - 6);
+    ctx.textAlign = "left";
+    canvas.__hit = {
+      kind: "line", padL: padL, padR: padR, padT: padT, padB: padB, n: values.length,
+      tip: function (i) {
+        return hist[i].t + "\n평가금액  " + usd(values[i], 2) + " USDT\n순손익  " + usd(hist[i].net, 2, true) +
+          " (" + pct(hist[i].net / base, 2) + ")";
+      }
+    };
+    canvas.__paint = function (i) { drawBookChart(book, i); };
+    ensureLineHover(canvas);
+  }
+
+  function renderBook(book) {
+    var kpis = document.getElementById("bookKpis");
+    if (!kpis) return;
+    kpis.innerHTML = "";
+    var metricsHost = document.getElementById("bookMetrics");
+    metricsHost.innerHTML = "";
+    var note = document.getElementById("bookNote");
+    if (!book || !book.pnl) {
+      note.textContent = "실계좌 기록이 아직 없습니다.";
+      return;
+    }
+    document.getElementById("bookAsOf").textContent = "갱신 " + book.asof + " · 시작 " + book.start;
+    var p = book.pnl;
+    [
+      ["평가금액", usd(p.value, 2) + " USDT", "기준 " + usd(book.base, 0) + " USDT", ""],
+      ["순손익", usd(p.net, 2, true), pct(p.ret_base, 2), signCls(p.net)],
+      ["실현손익", usd(p.realized, 2, true), "청산된 손익", signCls(p.realized)],
+      ["평가손익", usd(p.unrealized, 2, true), "보유 포지션", signCls(p.unrealized)],
+      ["펀딩", usd(p.funding, 2, true), "받으면 +", signCls(p.funding)],
+      ["수수료", usd(-p.fee, 2, true), "체결 " + p.n_fills + "건", signCls(-p.fee)]
+    ].forEach(function (item) { kpis.appendChild(kpi(item[0], item[1], item[2], item[3])); });
+    var m = book.metrics || {};
+    function n2(v) { return v == null ? "—" : Number(v).toFixed(2); }
+    [
+      ["운용 일수", (m.n_days || 0) + "일"],
+      ["누적 수익률", pct(m.cum, 2)],
+      ["연환산 수익률", m.cagr == null ? "30일 이후" : pct(m.cagr, 1)],
+      ["연환산 변동성", m.vol == null ? "2일 이후" : pct(m.vol, 1, false)],
+      ["샤프 (rf 0)", m.sharpe == null ? "2일 이후" : n2(m.sharpe)],
+      ["소르티노", m.sortino == null ? "2일 이후" : n2(m.sortino)],
+      ["최대낙폭", pct(m.maxdd, 2)],
+      ["최고 / 최저 일", pct(m.best, 2) + " / " + pct(m.worst, 2)],
+      ["플러스 일 비율", pct(m.win_rate, 0, false)],
+      ["총노출", usd(p.gross, 2) + " (" + pct(p.gross_pct, 1, false) + ")"],
+      ["누적 거래대금", usd(p.turnover, 2) + " USDT"],
+      ["레버리지 설정", (book.leverage || 1) + "배"]
+    ].forEach(function (item) {
+      var cell = el("div");
+      cell.appendChild(el("div", "k", item[0]));
+      cell.appendChild(el("div", "v", item[1]));
+      metricsHost.appendChild(cell);
+    });
+    fillTable("posTbl", ["종목", "수량", "진입가", "현재가", "평가금액", "비중", "평가손익", "등락"], (book.positions || []).filter(function (row) {
+      return Math.abs(row.qty) > 0;
+    }).map(function (row) {
+      return [row.code, num(row.qty, 2), num(row.entry, 2), num(row.mark, 2), usd(row.notional, 2), pct(row.weight, 1, false),
+        usd(row.upnl, 3, true), pct(row.upnl_pct, 2)];
+    }));
+    fillTable("fillTbl", ["시각", "종목", "방향", "수량", "체결가", "금액", "수수료", "실현손익", "유형"], (book.fills || []).map(function (row) {
+      return [row.time, row.code, row.side === "BUY" ? "매수" : "매도", num(row.qty, 2), num(row.price, 2), usd(row.quote, 2),
+        usd(row.fee, 4), usd(row.realized, 3, true), row.maker ? "지정(메이커)" : "즉시(테이커)"];
+    }));
+    var acc = book.account || {};
+    note.textContent = "수익률은 운용 기준금액 " + usd(book.base, 0) + " USDT 대비입니다. 계좌 USDT 지갑 " + usd(acc.wallet_usdt, 2) +
+      ", 사용 증거금 " + usd(acc.initial_margin, 2) + ", 주문 가능 " + usd(acc.available, 2) + " (계좌 전체 기준). " +
+      (acc.note || "") + " 샤프·변동성은 2일, 연환산 수익률은 30일이 쌓여야 의미가 있습니다.";
+  }
+
   var LIVE_ACTION = { order: "주문", skip: "건너뜀", halt: "멈춤", none: "—" };
 
   function renderLive(live, meta) {
@@ -771,6 +904,7 @@
       document.getElementById(pair[0] + "Grade").textContent = book.grade || "";
     });
     renderLive(data.live, meta);
+    renderBook(data.live_book);
     renderDonut("donutMix", "legendMix", sleeves.map(function (card) {
       return { name: card.code, weight: card.mix_weight, color: SLEEVE_COLOR[card.code] };
     }));

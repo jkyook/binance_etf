@@ -37,6 +37,7 @@ from pipeline.signals import funding_estimate  # noqa: E402
 
 FUNDING_DAYS = 30
 LIVE_PUBLIC = os.path.join(ROOT, "state", "live_public.json")
+LIVE_BOOK_PUBLIC = os.path.join(ROOT, "state", "live_book_public.json")
 
 ARCHIVE = os.path.join(ROOT, "data", "archive")
 LEDGER_PATH = os.path.join(ROOT, "data", "ledger.json")
@@ -277,9 +278,10 @@ def public_view(book: Dict[str, Any], ledger: Dict[str, Any]) -> Dict[str, Any]:
         "equity": ledger.get("equity"),
         "days": days[-400:],
     }
-    if os.path.exists(LIVE_PUBLIC):
-        with open(LIVE_PUBLIC, "r", encoding="utf-8") as handle:
-            payload["live"] = json.load(handle)
+    for key, path in (("live", LIVE_PUBLIC), ("live_book", LIVE_BOOK_PUBLIC)):
+        if os.path.exists(path):
+            with open(path, "r", encoding="utf-8") as handle:
+                payload[key] = json.load(handle)
     return payload
 
 

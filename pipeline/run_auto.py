@@ -13,6 +13,7 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 from engine.credentials import load_binance_env  # noqa: E402
+from engine.live_report import run as live_report  # noqa: E402
 from engine.rebalance import run as rebalance  # noqa: E402
 from pipeline.run_daily import run as refresh  # noqa: E402
 
@@ -25,6 +26,7 @@ def main() -> None:
     print(os.path.basename(os.path.dirname(path)) + "/" + os.path.basename(path))
     refresh(offline=False)
     rebalance(live=True)
+    live_report()
 
 
 if __name__ == "__main__":

@@ -126,6 +126,9 @@ canvas { cursor: crosshair; }
 .statgrid div { background: color-mix(in srgb, var(--bg) 70%, var(--card)); border-radius: 8px; padding: 6px 8px; }
 .statgrid .k { font-size: 11px; color: var(--muted); }
 .statgrid .v { font-weight: 700; font-variant-numeric: tabular-nums; }
+.kpi-row { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
+.kpi-row .kpi .v { font-size: 19px; }
+@media (max-width: 800px) { .kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .book .pair .s { font-size: 12px; color: var(--ink2); font-variant-numeric: tabular-nums; }
 .live-grid { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 14px; align-items: center; margin-top: 8px; }
 @media (max-width: 800px) {

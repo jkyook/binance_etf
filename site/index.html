@@ -61,7 +61,28 @@
 
   <section class="card">
     <div class="card-head">
-      <h2>실계좌</h2>
+      <h2>실계좌 성과</h2>
+      <div class="head-actions">
+        <span class="muted" id="bookAsOf"></span>
+        <button type="button" class="btn-ghost" data-detail="fillDetail" aria-expanded="false">체결 내역</button>
+      </div>
+    </div>
+    <div class="kpi-row" id="bookKpis"></div>
+    <div class="live-grid">
+      <div class="statgrid" id="bookMetrics"></div>
+      <div class="chart-box mid"><canvas id="bookChart"></canvas></div>
+    </div>
+    <h3>보유 포지션</h3>
+    <div class="table-wrap"><table class="tbl" id="posTbl"></table></div>
+    <p class="note" id="bookNote"></p>
+    <div id="fillDetail" class="detail" hidden>
+      <div class="table-wrap"><table class="tbl" id="fillTbl"></table></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>오늘 리밸런스</h2>
       <div class="head-actions">
         <span class="muted" id="liveAsOf"></span>
         <button type="button" class="btn-ghost" data-detail="liveDetail" aria-expanded="false">세부내역</button>

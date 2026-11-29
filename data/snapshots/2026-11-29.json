@@ -2265,5 +2265,144 @@
     "tracking_gap": 0.013024883019952638,
     "min_equity_usdt": 108.0,
     "wallet_ok": true
+  },
+  "live_book": {
+    "asof": "2026-11-29 19:44",
+    "start": "2026-11-29 19:38",
+    "base": 130.0,
+    "leverage": 2,
+    "account": {
+      "wallet_usdt": 41.6279154,
+      "margin_balance": 41.62877762,
+      "available": 23.78911351,
+      "initial_margin": 17.82728111,
+      "note": "계좌 전체 값입니다. 다른 거래와 같이 쓰는 계좌라 손익은 네 심볼만 따로 셉니다."
+    },
+    "pnl": {
+      "realized": 0.0,
+      "unrealized": 0.0008622199999999995,
+      "funding": 0,
+      "fee": 0.01426148,
+      "net": -0.01339926,
+      "value": 129.98660074,
+      "ret_base": -0.00010307123076923077,
+      "gross": 35.654562216200006,
+      "gross_pct": 0.2742658632015385,
+      "turnover": 35.6537,
+      "n_fills": 4
+    },
+    "positions": [
+      {
+        "code": "DRAM",
+        "qty": 0.16,
+        "entry": 37.7,
+        "mark": 37.74487017,
+        "notional": 6.0391792272,
+        "weight": 0.046455224824615386,
+        "upnl": 0.00717922,
+        "upnl_pct": 0.001190190185676343,
+        "liq": null
+      },
+      {
+        "code": "ARTY",
+        "qty": 0.26,
+        "entry": 58.95,
+        "mark": 58.94989282,
+        "notional": 15.326972133200002,
+        "weight": 0.11789978564000002,
+        "upnl": -2.786e-05,
+        "upnl_pct": -1.8181509754411351e-06,
+        "liq": null
+      },
+      {
+        "code": "XBI",
+        "qty": 0.09,
+        "entry": 158.83,
+        "mark": 158.76012062,
+        "notional": 14.2884108558,
+        "weight": 0.10991085273692308,
+        "upnl": -0.00628914,
+        "upnl_pct": -0.00043996335704843403,
+        "liq": null
+      },
+      {
+        "code": "TMF",
+        "qty": 0.0,
+        "entry": 0.0,
+        "mark": 0.0,
+        "notional": 0.0,
+        "weight": 0.0,
+        "upnl": 0.0,
+        "upnl_pct": null,
+        "liq": null
+      }
+    ],
+    "fills": [
+      {
+        "time": "2026-11-29 19:38",
+        "code": "XBI",
+        "side": "BUY",
+        "qty": 0.09,
+        "price": 158.83,
+        "quote": 14.2947,
+        "fee": 0.00571788,
+        "realized": 0.0,
+        "maker": false
+      },
+      {
+        "time": "2026-11-29 19:38",
+        "code": "ARTY",
+        "side": "BUY",
+        "qty": 0.09,
+        "price": 58.95,
+        "quote": 5.3055,
+        "fee": 0.0021222,
+        "realized": 0.0,
+        "maker": false
+      },
+      {
+        "time": "2026-11-29 19:38",
+        "code": "ARTY",
+        "side": "BUY",
+        "qty": 0.17,
+        "price": 58.95,
+        "quote": 10.0215,
+        "fee": 0.0040086,
+        "realized": 0.0,
+        "maker": false
+      },
+      {
+        "time": "2026-11-29 19:38",
+        "code": "DRAM",
+        "side": "BUY",
+        "qty": 0.16,
+        "price": 37.7,
+        "quote": 6.032,
+        "fee": 0.0024128,
+        "realized": 0.0,
+        "maker": false
+      }
+    ],
+    "metrics": {
+      "n_days": 1,
+      "start": "2026-11-29",
+      "cum": -0.00010307123076924718,
+      "maxdd": -0.00010307123076924718,
+      "best": -0.00010307123076924718,
+      "worst": -0.00010307123076924718,
+      "win_rate": 0.0
+    },
+    "history": [
+      {
+        "t": "2026-11-29 19:43",
+        "value": 129.97875616,
+        "net": -0.02124384
+      },
+      {
+        "t": "2026-11-29 19:44",
+        "value": 129.98660074,
+        "net": -0.01339926
+      }
+    ]
   }
 }
