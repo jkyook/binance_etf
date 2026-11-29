@@ -22,26 +22,29 @@
 
 업황 문장과 산업 점수는 맥락입니다. IC가 없는 신호를 살리는 데는 쓰지 않습니다.
 
-## 매일
+## 자동 실행
 
-로컬:
+주문은 이 맥의 launchd가 매일 19:30에 처리합니다. 클로드 예약과 GitHub Actions에는 거래 키를 넣지 않습니다.
 
-```bash
-python pipeline/run_daily.py
-```
+클로드는 dream-dram, dream-arty, dream-xbi, dream-tmf의 글을 쓰는 쪽입니다. 그 세션은 한도나 종료로 빠질 수 있어 주문 시계로 쓰지 않습니다. dream-etf는 그 사이트가 이미 공개한 `latest.json`만 읽고, 비중은 `pipeline/book.py`가 계산합니다. 이 계산에 클로드나 커서가 다시 들어갈 필요는 없습니다.
 
-자동 커밋용 워크플로는 `deploy/daily.yml` 에 있습니다. 19:30 KST에 같은 스크립트를 돌리고 `data/` 를 푸시합니다. GitHub에 올리려면 토큰에 `workflow` 권한이 있어야 합니다.
+GitHub Actions는 키 없이 분석 기록만 커밋할 수 있습니다. 주문 키가 원격 러너에 있으면 저장소 권한과 주문 권한이 한곳에 모입니다. 그래서 주문은 BFut의 `.env`를 이 맥에서만 읽습니다. 키는 이 저장소로 복사하지 않습니다.
 
 ```bash
-gh auth refresh -h github.com -s workflow
-mkdir -p .github/workflows
-cp deploy/daily.yml .github/workflows/daily.yml
-git add .github/workflows/daily.yml
-git commit -m "ci: run the daily dream-etf review"
-git push
+bash deploy/install_launchd.sh
 ```
 
-Vercel이 이 저장소를 `site` 루트로 연결해 두면, 이 푸시 때 모니터도 다시 배포됩니다.
+등록된 작업은 `deploy/run_daily_local.sh` 입니다. 분석, 네 심볼 실주문, `data/` 푸시, `vercel deploy`를 순서대로 합니다. 푸시나 배포가 실패해도 주문 결과 코드는 유지됩니다. 로그는 `~/Library/Logs/dream-etf/` 입니다.
+
+맥이 19:30에 잠들어 있으면 그 회차는 실행되지 않습니다. 항상 켜 둘 수 없으면 같은 스크립트를 상시 서버로 옮기면 됩니다.
+
+수동으로 한 번만:
+
+```bash
+python3 pipeline/run_auto.py
+```
+
+키 없는 기록만 GitHub에서 돌리고 싶을 때의 초안은 `deploy/daily.yml` 입니다. 주문은 그 파일에 없습니다. 원격에 올리려면 토큰에 `workflow` 권한이 필요합니다.
 
 ```bash
 python pipeline/run_daily.py
@@ -59,14 +62,13 @@ python -m unittest tests.test_book
 
 ## 주문
 
-기본은 종이입니다. 계정에 주문을 넣지 않습니다.
+예약 작업은 `pipeline/run_auto.py`가 BFut 키로 실주문을 넣습니다. 키 없이 미리만 보려면:
 
 ```bash
-cp .env.example .env
 python -m engine.rebalance
 ```
 
-실주문은 세 가지가 모두 있어야 합니다.
+직접 실주문을 넣을 때는 환경 변수 두 개가 더 있어야 합니다.
 
 ```bash
 ETF_MODE=live ETF_LIVE_CONFIRM=YES python -m engine.rebalance --live
@@ -76,10 +78,10 @@ ETF_MODE=live ETF_LIVE_CONFIRM=YES python -m engine.rebalance --live
 - 레버리지는 1배만 요청합니다. TMF 상품 자체의 3배는 따로 있습니다.
 - 헤지 모드 계좌는 거부합니다. 모드를 자동으로 바꾸지 않습니다.
 - 주문은 마크 ±0.1% 지정가 IOC입니다.
-- 한 번에 `ETF_MAX_ORDER_USDT`(기본 500)를 넘는 주문은 보내지 않고 중단합니다.
-- API 키는 선물 거래만, 출금 없이, IP 제한을 거세요. `.env` 는 커밋하지 않습니다.
+- `ETF_MAX_ORDER_USDT`가 없으면 수동 실행은 500 USDT, 예약 실주문은 지갑의 30%에서 멈춥니다.
+- 키는 `BFUT_ENV`(기본 `../BFut/.env`)에서만 읽습니다. 이 저장소에 복사하지 않습니다.
 
-종이 장부와 실계좌는 자동으로 붙지 않습니다. 실주문을 켠 뒤의 체결과 슬리피지는 거래소 기록이 기준입니다.
+오늘 목표가 현금이면 네 종목 수량이 최소 주문 미만이라 신규 주문은 나가지 않습니다. 이미 그 네 종목 포지션이 있으면 목표에 맞게 줄입니다.
 
 ## 모니터
 

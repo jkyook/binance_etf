@@ -9,7 +9,8 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from engine.rebalance import floor_step, limit_price  # noqa: E402
+from engine.credentials import parse_env_file  # noqa: E402
+from engine.rebalance import floor_step, limit_price, order_cap  # noqa: E402
 from pipeline.book import (  # noqa: E402
     SLEEVE_ORDER,
     annual_mu,
@@ -229,6 +230,26 @@ class BookTests(unittest.TestCase):
         sell = float(limit_price(100, "SELL", 0.01))
         self.assertGreater(buy, 100)
         self.assertLess(sell, 100)
+
+    def test_order_cap_stays_small_until_live(self):
+        self.assertEqual(order_cap(10000, False, ""), 500)
+        self.assertEqual(order_cap(10000, True, ""), 3000)
+        self.assertEqual(order_cap(10000, True, "800"), 800)
+
+    def test_env_parser_ignores_comments_and_other_keys(self):
+        import tempfile
+
+        handle = tempfile.NamedTemporaryFile("w", delete=False, encoding="utf-8")
+        handle.write('# BINANCE_API_KEY="old"\nOTHER=1\nBINANCE_API_KEY="abc"\n')
+        handle.write("BINANCE_API_SECRET='xyz'\n")
+        handle.close()
+        try:
+            found = parse_env_file(handle.name)
+        finally:
+            os.remove(handle.name)
+        self.assertEqual(found["BINANCE_API_KEY"], "abc")
+        self.assertEqual(found["BINANCE_API_SECRET"], "xyz")
+        self.assertNotIn("OTHER", found)
 
 
 if __name__ == "__main__":

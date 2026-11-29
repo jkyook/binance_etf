@@ -206,6 +206,19 @@ def target_orders(
     return orders
 
 
+def order_cap(equity: float, live: bool, configured: str) -> float:
+    """수동 실행의 기본 한도는 500 USDT. 예약 실주문은 지갑의 30%까지 허용한다.
+
+    장부 자체가 종목 25%, 총노출 60%를 넘기지 않는다.
+    """
+    text = (configured or "").strip()
+    if text:
+        return float(text)
+    if live:
+        return max(500.0, equity * 0.30)
+    return 500.0
+
+
 def _print_orders(orders: list, equity: float, live: bool) -> None:
     mode = "실주문" if live else "종이"
     print("%s  equity %.2f USDT" % (mode, equity))
@@ -258,7 +271,7 @@ def run(live: bool) -> None:
             client.request(
                 "POST", "/fapi/v1/leverage", {"symbol": symbol, "leverage": 1}
             )
-    max_order = float(_env("ETF_MAX_ORDER_USDT") or 500)
+    max_order = order_cap(equity, live, _env("ETF_MAX_ORDER_USDT"))
     orders = target_orders(book, equity, positions, max_order, load_filters())
     _print_orders(orders, equity, live)
     if not live or client is None:
