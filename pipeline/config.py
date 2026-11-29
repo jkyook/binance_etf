@@ -54,6 +54,11 @@ FUNDING_CAP = 0.25
 CARRY_MIN = 0.0
 CARRY_MAX = 1.20
 
+# 실계좌 크기. 비중은 max(지갑, SIZING_FLOOR_USDT)에 곱한다. 선물이라 명목이 지갑보다 커질 수 있어
+# 기준금액 × 총노출 한도가 지갑 × 레버리지를 넘으면 주문하지 않는다.
+SIZING_FLOOR_USDT = 130.0
+LIVE_LEVERAGE = 2
+
 # 비용·체결
 FEE_ONE_WAY = 0.0004
 LIMIT_SLIP = 0.001

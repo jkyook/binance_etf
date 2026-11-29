@@ -2214,33 +2214,42 @@
   },
   "live": {
     "date": "2026-11-29",
-    "time": "19:33",
+    "time": "19:38",
     "mode": "live",
-    "halted": "ETF_HALT=1 이라 주문을 멈췄습니다.",
+    "halted": null,
     "rows": [
       {
         "code": "DRAM",
         "target": 0.046446897794828516,
-        "actual": 0.0,
-        "action": "skip",
-        "reason": "목표 금액이 최소 주문(5 USDT)보다 작습니다.",
-        "reason_code": "min_notional"
+        "actual": 0.04639263561846154,
+        "action": "order",
+        "reason": "",
+        "reason_code": "",
+        "side": "BUY",
+        "fill_ratio": 1.0,
+        "slippage_bp": 1.588493670447999
       },
       {
         "code": "ARTY",
         "target": 0.12217133670368746,
-        "actual": 0.0,
-        "action": "skip",
-        "reason": "수량 단위로 내림하면 최소 주문보다 작습니다.",
-        "reason_code": "min_qty"
+        "actual": 0.11787829279999999,
+        "action": "order",
+        "reason": "",
+        "reason_code": "",
+        "side": "BUY",
+        "fill_ratio": 1.0,
+        "slippage_bp": 1.841901538619517
       },
       {
         "code": "XBI",
         "target": 0.11860513253451357,
-        "actual": 0.0,
-        "action": "skip",
-        "reason": "목표 금액이 최소 주문(5 USDT)보다 작습니다.",
-        "reason_code": "min_notional"
+        "actual": 0.10992755559461538,
+        "action": "order",
+        "reason": "",
+        "reason_code": "",
+        "side": "BUY",
+        "fill_ratio": 1.0,
+        "slippage_bp": 2.881506263323619
       },
       {
         "code": "TMF",
@@ -2252,9 +2261,9 @@
       }
     ],
     "target_gross": 0.28722336703302953,
-    "actual_gross": 0.0,
-    "tracking_gap": 0.28722336703302953,
+    "actual_gross": 0.2741984840130769,
+    "tracking_gap": 0.013024883019952638,
     "min_equity_usdt": 108.0,
-    "wallet_ok": false
+    "wallet_ok": true
   }
 }

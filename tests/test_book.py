@@ -16,6 +16,7 @@ from engine.rebalance import (  # noqa: E402
     limit_price,
     min_equity,
     order_cap,
+    sizing_base,
     target_orders,
 )
 from pipeline.backtest import walk_forward  # noqa: E402
@@ -426,6 +427,14 @@ class BookTests(unittest.TestCase):
         small = target_orders(book, 20, {s: 0.0 for s in specs}, 500, specs, market)
         self.assertTrue(all(o["action"] == "skip" for o in small))
         self.assertEqual(min_equity(book["weights"], specs), 25.0)
+
+    def test_sizing_base_respects_margin(self):
+        self.assertEqual(sizing_base(41.64, "", 2), 130.0)
+        self.assertEqual(sizing_base(500.0, "", 2), 500.0)
+        with self.assertRaises(SystemExit):
+            sizing_base(41.64, "", 1)
+        with self.assertRaises(SystemExit):
+            sizing_base(41.64, "300", 2)
 
     def test_book_check_rejects_old_or_oversized_book(self):
         good = {
