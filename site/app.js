@@ -1,0 +1,251 @@
+(function () {
+  var ORDER = ["DRAM", "ARTY", "XBI", "TMF"];
+
+  function el(tag, cls, text) {
+    var node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text != null) node.textContent = text;
+    return node;
+  }
+
+  function pct(value, digits, signed) {
+    if (value == null || !isFinite(value)) return "—";
+    var n = Number(value) * 100;
+    var body = n.toFixed(digits == null ? 1 : digits);
+    if (signed === false) return body + "%";
+    return (n > 0 ? "+" : "") + body + "%";
+  }
+
+  function num(value, digits) {
+    if (value == null || !isFinite(Number(value))) return "—";
+    return Number(value).toLocaleString("en-US", {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits
+    });
+  }
+
+  function kpi(label, value, sub, cls) {
+    var box = el("div", "kpi");
+    box.appendChild(el("div", "k", label));
+    var v = el("div", "v" + (cls ? " " + cls : ""), value);
+    box.appendChild(v);
+    if (sub) box.appendChild(el("div", "s", sub));
+    return box;
+  }
+
+  function drawEquity(days) {
+    var canvas = document.getElementById("eq");
+    var ctx = canvas.getContext("2d");
+    var width = canvas.clientWidth;
+    var height = canvas.clientHeight;
+    var ratio = window.devicePixelRatio || 1;
+    canvas.width = Math.max(1, Math.floor(width * ratio));
+    canvas.height = Math.max(1, Math.floor(height * ratio));
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+    var style = getComputedStyle(document.body);
+    var ink = style.getPropertyValue("--accent").trim() || "#4f46e5";
+    var muted = style.getPropertyValue("--muted").trim() || "#8890a3";
+    var line = style.getPropertyValue("--line").trim() || "#e4e7ef";
+    if (!days || !days.length) {
+      ctx.fillStyle = muted;
+      ctx.font = "13px sans-serif";
+      ctx.fillText("아직 장부 행이 없습니다.", 12, 28);
+      return;
+    }
+    var values = days.map(function (d) { return Number(d.equity); });
+    var min = Math.min.apply(null, values);
+    var max = Math.max.apply(null, values);
+    if (max === min) { min -= 1; max += 1; }
+    var pad = 16;
+    function x(i) {
+      if (days.length === 1) return width / 2;
+      return pad + (width - pad * 2) * (i / (days.length - 1));
+    }
+    function y(v) {
+      return height - pad - (height - pad * 2) * ((v - min) / (max - min));
+    }
+    ctx.strokeStyle = line;
+    ctx.beginPath();
+    ctx.moveTo(pad, y(values[0] > 0 ? values[0] : min));
+    ctx.lineTo(width - pad, y(values[0] > 0 ? values[0] : min));
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 2;
+    values.forEach(function (v, i) {
+      if (i === 0) ctx.moveTo(x(i), y(v));
+      else ctx.lineTo(x(i), y(v));
+    });
+    ctx.stroke();
+    ctx.fillStyle = ink;
+    values.forEach(function (v, i) {
+      ctx.beginPath();
+      ctx.arc(x(i), y(v), 3, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.fillStyle = muted;
+    ctx.font = "11px sans-serif";
+    ctx.fillText(num(max, 0), 4, 12);
+    ctx.fillText(num(min, 0), 4, height - 4);
+  }
+
+  function render(data) {
+    var meta = data.meta || {};
+    document.getElementById("headline").textContent = meta.headline || "비중 없음";
+    document.getElementById("summary").textContent = meta.summary || "";
+    document.getElementById("upd").textContent = meta.generated_at ? meta.generated_at.replace("T", " ") : "";
+    var badge = document.getElementById("fresh");
+    badge.textContent = meta.stance || "";
+    badge.className = "badge" + (meta.stance === "관망" ? " stale" : "");
+    document.getElementById("stanceNote").textContent =
+      "기준일 " + (meta.asof || "—") + " · 주문 모드 " + (meta.mode || "paper") +
+      " · 예상 변동성 " + pct(meta.port_vol, 1) + " / 한도 " + pct(meta.target_vol, 0);
+
+    var ledger = data.ledger || {};
+    var days = ledger.days || [];
+    var last = days.length ? days[days.length - 1] : null;
+    var dayCls = last && last.pnl < 0 ? "down" : "up";
+    var kpis = document.getElementById("kpis");
+    kpis.innerHTML = "";
+    kpis.appendChild(kpi("종이 평가", num(ledger.equity, 2) + " USDT", "시작 " + num(ledger.start_equity, 0), ""));
+    kpis.appendChild(kpi("누적", pct(last ? last.cum : 0, 2), last ? ("오늘 " + pct(last.ret, 2)) : "첫 기록", dayCls));
+    kpis.appendChild(kpi("총노출", pct(meta.gross, 1), "순비중 " + pct(meta.net, 1), ""));
+    kpis.appendChild(kpi("깎은 기대", pct(meta.port_mu, 2), "연율, 수수료 전", meta.port_mu < 0 ? "down" : ""));
+
+    var host = document.getElementById("weights");
+    host.innerHTML = "";
+    var sleeves = data.sleeves || [];
+    var maxAbs = 0.25;
+    sleeves.forEach(function (card) {
+      maxAbs = Math.max(maxAbs, Math.abs(card.weight || 0), Math.abs(card.naive_weight || 0));
+    });
+    sleeves.forEach(function (card) {
+      var row = el("div", "row");
+      row.appendChild(el("div", null, card.code));
+      var track = el("div", "track");
+      track.appendChild(el("div", "axis"));
+      function place(cls, weight) {
+        var bar = el("div", cls);
+        var half = 50;
+        var width = Math.min(50, Math.abs(weight) / maxAbs * half);
+        if (weight >= 0) {
+          bar.style.left = "50%";
+          bar.style.width = width + "%";
+        } else {
+          bar.style.left = (50 - width) + "%";
+          bar.style.width = width + "%";
+        }
+        track.appendChild(bar);
+      }
+      place("ghost", card.naive_weight || 0);
+      place("bar", card.weight || 0);
+      row.appendChild(track);
+      row.appendChild(el("b", null, pct(card.weight, 1)));
+      host.appendChild(row);
+    });
+
+    var cards = document.getElementById("cards");
+    cards.innerHTML = "";
+    sleeves.forEach(function (card) {
+      var box = el("article", "sleeve");
+      var head = el("header");
+      var title = el("h3");
+      var link = el("a", null, card.code + " · " + card.name);
+      link.href = card.page || "#";
+      link.target = "_blank";
+      link.rel = "noreferrer";
+      title.appendChild(link);
+      head.appendChild(title);
+      var held = Math.abs(card.weight || 0) >= 0.005;
+      head.appendChild(el("span", "pill " + (held ? "on" : "flat"), held ? "보유" : "현금"));
+      box.appendChild(head);
+      box.appendChild(el("p", "regime", (card.regime || "") + (card.asof ? " · 분석 " + card.asof : "")));
+      box.appendChild(el("p", "lead", card.headline || ""));
+      var metrics = el("div", "metrics");
+      [
+        ["6개월", pct(card.exp6, 1)],
+        ["12개월", pct(card.exp12, 1)],
+        ["연율 원시", pct(card.mu_raw, 1)],
+        ["반영 비율", pct(card.skill, 0, false)],
+        ["깎은 기대", pct(card.mu, 2)],
+        ["변동성", pct(card.vol, 0, false)],
+        ["거래 비중", pct(card.weight, 1)],
+        ["기각된 안", pct(card.naive_weight, 1)],
+        ["마크/ETF", card.basis == null ? "—" : pct(card.basis, 2)]
+      ].forEach(function (pair) {
+        var cell = el("div");
+        cell.appendChild(el("div", "k", pair[0]));
+        cell.appendChild(el("div", "v", pair[1]));
+        metrics.appendChild(cell);
+      });
+      box.appendChild(metrics);
+      var why = el("ul", "why");
+      (card.notes || []).forEach(function (note) { why.appendChild(el("li", null, note)); });
+      if (card.blocked) why.appendChild(el("li", null, card.blocked));
+      box.appendChild(why);
+      cards.appendChild(box);
+    });
+
+    document.getElementById("eqNote").textContent =
+      "시작 " + num(ledger.start_equity, 0) + " USDT · 체결은 마크 가격, 왕복이 아닌 변동 명목에 4bp";
+    drawEquity(days);
+
+    var table = document.getElementById("days");
+    table.innerHTML = "";
+    var head = el("thead");
+    var hr = el("tr");
+    ["날짜", "평가", "일손익", "수수료", "스탠스"].concat(ORDER).forEach(function (name) {
+      hr.appendChild(el("th", null, name));
+    });
+    head.appendChild(hr);
+    table.appendChild(head);
+    var body = el("tbody");
+    days.slice().reverse().forEach(function (day) {
+      var tr = el("tr");
+      tr.appendChild(el("td", null, day.date));
+      tr.appendChild(el("td", null, num(day.equity, 2)));
+      var pnl = el("td", day.pnl < 0 ? "down" : "up", pct(day.ret, 2));
+      tr.appendChild(pnl);
+      tr.appendChild(el("td", null, num(day.fee, 2)));
+      tr.appendChild(el("td", null, day.stance || ""));
+      ORDER.forEach(function (code) {
+        var w = day.weights ? day.weights[code] : 0;
+        tr.appendChild(el("td", null, pct(w, 1)));
+      });
+      body.appendChild(tr);
+    });
+    table.appendChild(body);
+
+    var rules = document.getElementById("rules");
+    rules.innerHTML = "";
+    (data.rules || []).forEach(function (rule) { rules.appendChild(el("li", null, rule)); });
+  }
+
+  var stored = localStorage.getItem("dream-etf-theme");
+  if (stored) document.documentElement.setAttribute("data-theme", stored);
+  document.getElementById("theme").addEventListener("click", function () {
+    var next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", next);
+    localStorage.setItem("dream-etf-theme", next);
+    if (window.__book) drawEquity((window.__book.ledger || {}).days || []);
+  });
+
+  fetch("data/latest.json?t=" + Date.now())
+    .then(function (res) {
+      if (!res.ok) throw new Error("latest.json " + res.status);
+      return res.json();
+    })
+    .then(function (data) {
+      window.__book = data;
+      render(data);
+    })
+    .catch(function (err) {
+      document.getElementById("headline").textContent = "장부를 읽지 못했습니다";
+      document.getElementById("summary").textContent = String(err);
+    });
+
+  window.addEventListener("resize", function () {
+    if (window.__book) drawEquity((window.__book.ledger || {}).days || []);
+  });
+})();

@@ -1,0 +1,35 @@
+{
+  "book": "dream-etf",
+  "start_equity": 10000.0,
+  "equity": 10000.0,
+  "days": [
+    {
+      "date": "2026-11-29",
+      "equity": 10000.0,
+      "pnl": 0.0,
+      "market_pnl": 0.0,
+      "fee": 0.0,
+      "ret": 0.0,
+      "cum": 0.0,
+      "weights": {
+        "DRAM": 0.0,
+        "ARTY": 0.0,
+        "XBI": 0.0,
+        "TMF": 0.0
+      },
+      "marks": {
+        "DRAM": 37.86031932,
+        "ARTY": 58.91718945,
+        "XBI": 158.96954108,
+        "TMF": 28.9
+      },
+      "notionals": {
+        "DRAM": 0.0,
+        "ARTY": 0.0,
+        "XBI": 0.0,
+        "TMF": 0.0
+      },
+      "stance": "관망"
+    }
+  ]
+}

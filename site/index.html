@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dream-etf · 네 전망의 비판적 포트폴리오</title>
+<meta name="description" content="DRAM, ARTY, XBI, TMF 일일 전망을 표본외 성적으로 깎아 바이낸스 선물 비중을 정하는 dream-etf 모니터">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%234f46e5'/><path d='M8 22V10M14 22V14M20 22V8M26 22v-6' stroke='white' stroke-width='2.4' stroke-linecap='round'/></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="logo">▦</span> dream-etf <span class="sub">비판적 포트폴리오</span></div>
+  <div class="top-right">
+    <span id="upd" class="muted"></span>
+    <span id="fresh" class="badge"></span>
+    <button id="theme" class="btn-ghost" type="button" aria-label="테마 전환">◐</button>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="hero-text">
+      <div class="eyebrow">DRAM · ARTY · XBI · TMF → 바이낸스 USD-M</div>
+      <h1 id="headline">데이터 불러오는 중…</h1>
+      <p id="summary" class="lead"></p>
+      <p class="note" id="stanceNote"></p>
+    </div>
+    <div class="kpis" id="kpis"></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>오늘 비중</h2>
+      <span class="muted">실선 = 주문 목표 · 흐린 막대 = 점예측을 그대로 믿었을 때(주문 안 함)</span>
+    </div>
+    <div id="weights"></div>
+    <p class="note">개별 25%, 총노출 60%, 예상 변동성 연 10%를 넘으면 줄입니다. 숏은 열지 않습니다.</p>
+  </section>
+
+  <section>
+    <div class="card-head" style="margin-bottom:10px"><h2>슬리브별 검토</h2></div>
+    <div class="cards" id="cards"></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>종이 장부</h2>
+      <span class="muted" id="eqNote"></span>
+    </div>
+    <div class="chart-box"><canvas id="eq"></canvas></div>
+    <div class="table-wrap">
+      <table class="tbl" id="days"></table>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>운영 규칙</h2></div>
+    <ol id="rules" class="rules"></ol>
+    <p class="note">투자 권유가 아닙니다. 전망 사이트도, 이 포트폴리오도 수익을 보장하지 않습니다. 메모리·바이오·3배 채권은 손실이 원금의 상당 부분이 될 수 있습니다.</p>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

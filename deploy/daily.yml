@@ -1,0 +1,32 @@
+name: daily dream-etf review
+
+on:
+  schedule:
+    # 19:30 KST. dream 사이트 당일 갱신 이후.
+    - cron: "30 10 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: refresh book
+        run: python pipeline/run_daily.py
+      - name: commit snapshot
+        run: |
+          git config user.name "dream-etf bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data site/data
+          if git diff --staged --quiet; then
+            echo "no change"
+          else
+            git commit -m "data: daily dream-etf review"
+            git push
+          fi
