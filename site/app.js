@@ -702,6 +702,12 @@
       say("분석이 3일 넘게 갱신되지 않아 이번에는 담지 않습니다.", true);
       return out;
     }
+    if (card.code === "TMF" && !risk.hedge_on) {
+      say("TMF는 원래 주식이 빠질 때 오르는 '보험' 역할인데, 최근 3년은 주식과 같이 움직였습니다(상관 " +
+        (risk.hedge_corr == null ? "—" : Number(risk.hedge_corr).toFixed(2)) + ", 0보다 작아야 보험).");
+      say("보험 역할을 못 하면 손실만 키울 수 있어 전망과 상관없이 이번에는 담지 않습니다. 상관이 다시 음수가 되면 자동으로 담습니다.", true);
+      return out;
+    }
     var tiltMove = move(card.tilt || 1);
     if ((card.skill || 0) <= 0) {
       say("이 사이트의 과거 예측은 실제 결과와 잘 맞지 않았습니다. 그래서 전망은 비중을 " +
@@ -711,7 +717,8 @@
         (tiltMove ? " → 비중을 " + tiltMove + "." : "."));
     }
     if ((card.n_evaluated || 0) < 20) {
-      say("실제로 채점된 예측이 " + (card.n_evaluated || 0) + "건뿐이라, 기록이 쌓일 때까지 조심스럽게 반영합니다.");
+      say((card.n_evaluated ? "실제로 채점된 예측이 " + card.n_evaluated + "건뿐이라" : "이 전망이 실제로 맞았는지 채점된 기록이 아직 없어") +
+        ", 기록이 쌓일 때까지 조심스럽게 반영합니다.");
     }
     if (card.prob_dd50_6 != null && card.prob_dd50_6 >= 0.08) {
       say("6개월 안에 반토막 날 확률이 " + pct(card.prob_dd50_6, 0, false) + "로 높아 기대수익을 절반으로 낮췄습니다.");
@@ -731,11 +738,6 @@
 
     var vol = card.vol || 0;
     var size = vol >= 0.5 ? "매우 큰 편" : vol >= 0.35 ? "큰 편" : "보통";
-    if (card.code === "TMF" && !risk.hedge_on) {
-      say("TMF는 원래 주식이 빠질 때 오르는 '보험' 역할인데, 최근 3년은 주식과 같이 움직였습니다(상관 " +
-        (risk.hedge_corr == null ? "—" : Number(risk.hedge_corr).toFixed(2)) + "). 보험 역할을 못 해서 이번에는 담지 않습니다.", true);
-      return out;
-    }
     say("가격 흔들림이 연 " + pct(vol, 0, false) + "로 " + size + "입니다. 네 상품이 위험을 똑같이 나눠 지도록 맞추면 " +
       pct(card.base_weight, 0, false) + "에서 출발합니다.");
     if (Math.abs(card.weight || 0) >= 0.005) {
