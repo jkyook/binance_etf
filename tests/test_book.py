@@ -18,7 +18,9 @@ from pipeline.book import (  # noqa: E402
     build_book,
     equal_risk_weights,
     new_ledger,
+    path_stats,
     port_vol,
+    risk_grade,
     scale_weights,
     tilt_multiplier,
 )
@@ -253,6 +255,14 @@ class BookTests(unittest.TestCase):
         self.assertFalse(kept["hedge_cut"])
         self.assertLess(cut["multiplier"], kept["multiplier"])
         self.assertGreater(cut["multiplier"], 0)
+
+    def test_path_stats_and_risk_grade(self):
+        stats = path_stats([0.10, -0.50, 0.20], ["2020-01", "2020-02", "2020-03"])
+        self.assertLess(stats["maxdd"], -0.45)
+        self.assertEqual(stats["worst_month"], "2020-02")
+        self.assertEqual(risk_grade(0.30)["grade"], "1등급")
+        self.assertEqual(risk_grade(0.10)["grade"], "3등급")
+        self.assertEqual(risk_grade(0.02)["grade"], "5등급")
 
     def test_order_cap_stays_small_until_live(self):
         self.assertEqual(order_cap(10000, False, ""), 500)

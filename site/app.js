@@ -101,8 +101,103 @@
     document.getElementById("stanceNote").textContent =
       "기준일 " + (meta.asof || "—") + " · 주문 모드 " + (meta.mode || "paper") +
       " · 예상 변동성 " + pct(meta.port_vol, 1) + " / 한도 " + pct(meta.target_vol, 0);
+    renderFact(data);
 
-    var ledger = data.ledger || {};
+  function renderFact(data) {
+    var sheet = data.factsheet;
+    var host = document.getElementById("factBooks");
+    if (!sheet || !host) return;
+    var asof = document.getElementById("factAsOf");
+    if (asof) {
+      asof.textContent = sheet.n_months
+        ? (sheet.sample_start + " ~ " + sheet.sample_end + " · 모의 " + sheet.n_months + "개월")
+        : "";
+    }
+    host.innerHTML = "";
+    [
+      ["mix", "구성 100%"],
+      ["order", "주문 장부(현금 포함)"]
+    ].forEach(function (pair) {
+      var book = (sheet.books || {})[pair[0]] || {};
+      var hist = book.hist || {};
+      var box = el("div", "book-box");
+      box.appendChild(el("h3", null, pair[1]));
+      var grid = el("div", "statgrid");
+      [
+        ["전망 기대수익(연)", pct(book.expected_raw, 1)],
+        ["깎은 기대수익(연)", pct(book.expected_shrunk, 2)],
+        ["예상 변동성(연)", pct(book.ex_ante_vol, 1, false)],
+        ["투자위험등급", (book.grade || "—") + " " + (book.grade_name || "")],
+        ["모의 연수익", pct(hist.cagr, 1)],
+        ["모의 표준편차", pct(hist.vol, 1, false)],
+        ["샤프(이자 0)", hist.sharpe == null ? "—" : Number(hist.sharpe).toFixed(2)],
+        ["최대낙폭", pct(hist.maxdd, 1)]
+      ].forEach(function (item) {
+        var cell = el("div");
+        cell.appendChild(el("div", "k", item[0]));
+        cell.appendChild(el("div", "v", item[1]));
+        grid.appendChild(cell);
+      });
+      box.appendChild(grid);
+      host.appendChild(box);
+    });
+
+    var perf = document.getElementById("factPerf");
+    perf.innerHTML = "";
+    var head = el("tr");
+    ["기간", "구성 누적", "구성 연환산", "주문 누적", "주문 연환산"].forEach(function (name) {
+      head.appendChild(el("th", null, name));
+    });
+    var thead = el("thead");
+    thead.appendChild(head);
+    perf.appendChild(thead);
+    var body = el("tbody");
+    (sheet.periods || []).forEach(function (row) {
+      var tr = el("tr");
+      [row.label, pct(row.mix, 1), pct(row.mix_ann, 1), pct(row.order, 1), pct(row.order_ann, 1)].forEach(function (value) {
+        tr.appendChild(el("td", null, value));
+      });
+      body.appendChild(tr);
+    });
+    perf.appendChild(body);
+
+    var risk = document.getElementById("factRisk");
+    risk.innerHTML = "";
+    var rh = el("tr");
+    ["지표", "구성", "주문 장부"].forEach(function (name) { rh.appendChild(el("th", null, name)); });
+    var rhead = el("thead");
+    rhead.appendChild(rh);
+    risk.appendChild(rhead);
+    var mixH = ((sheet.books || {}).mix || {}).hist || {};
+    var ordH = ((sheet.books || {}).order || {}).hist || {};
+    function num2(value) { return value == null ? "—" : Number(value).toFixed(2); }
+    var rows = [
+      ["샤프지수 (무위험 0%)", num2(mixH.sharpe), num2(ordH.sharpe)],
+      ["소르티노", num2(mixH.sortino), num2(ordH.sortino)],
+      ["칼마 (연수익/낙폭)", num2(mixH.calmar), num2(ordH.calmar)],
+      ["최대낙폭", pct(mixH.maxdd, 1), pct(ordH.maxdd, 1)],
+      ["낙폭 구간", (mixH.maxdd_from || "—") + " → " + (mixH.maxdd_to || "—"), (ordH.maxdd_from || "—") + " → " + (ordH.maxdd_to || "—")],
+      ["최고 월", pct(mixH.best, 1) + " (" + (mixH.best_month || "—") + ")", pct(ordH.best, 1) + " (" + (ordH.best_month || "—") + ")"],
+      ["최저 월", pct(mixH.worst, 1) + " (" + (mixH.worst_month || "—") + ")", pct(ordH.worst, 1) + " (" + (ordH.worst_month || "—") + ")"],
+      ["월간 플러스 비율", pct(mixH.win_rate, 0, false), pct(ordH.win_rate, 0, false)],
+      ["베타 (주식 3종 동일가중)", num2(mixH.beta), num2(ordH.beta)]
+    ];
+    var rbody = el("tbody");
+    rows.forEach(function (row) {
+      var tr = el("tr");
+      row.forEach(function (value) { tr.appendChild(el("td", null, value)); });
+      rbody.appendChild(tr);
+    });
+    risk.appendChild(rbody);
+    var note = document.getElementById("factNote");
+    if (note) {
+      note.textContent = "전망 기대수익은 각 사이트 6·12개월 전망을 연율로 바꿔 오늘 비중에 곱한 값입니다. 깎은 기대수익은 표본외 성적으로 줄인 값입니다. 모의 수치는 오늘 비중을 " +
+        (sheet.sample_start || "") + " 이후에 고정한 결과이며 실제 운용 실적이 아닙니다. 바스켓은 생존편향이 있습니다. 샤프·소르티노의 무위험수익률은 0%입니다. 베타 기준은 " +
+        (sheet.benchmark || "") + "입니다. 총보수는 없고, 리밸런스할 때 바뀐 명목의 0.04%를 비용으로 둡니다. 위험등급 경계는 국내 펀드 변동성 구간과 같습니다.";
+    }
+  }
+
+  var ledger = data.ledger || {};
     var days = ledger.days || [];
     var last = days.length ? days[days.length - 1] : null;
     var dayCls = last && last.pnl < 0 ? "down" : "up";

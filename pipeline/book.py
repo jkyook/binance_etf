@@ -296,9 +296,14 @@ def estimate_sample(sleeves: Dict[str, Dict[str, Any]]) -> Optional[Dict[str, An
     if len(months) < MIN_MONTHS + 1:
         return None
     rets = {code: [] for code in SLEEVE_ORDER}
+    simple = {code: [] for code in SLEEVE_ORDER}
+    ends = []
     for prev, curr in zip(months, months[1:]):
+        ends.append(curr)
         for code in SLEEVE_ORDER:
-            rets[code].append(math.log(levels[code][curr] / levels[code][prev]))
+            ratio = levels[code][curr] / levels[code][prev]
+            rets[code].append(math.log(ratio))
+            simple[code].append(ratio - 1.0)
     count = len(rets["DRAM"])
     if count < MIN_MONTHS:
         return None
@@ -333,6 +338,8 @@ def estimate_sample(sleeves: Dict[str, Dict[str, Any]]) -> Optional[Dict[str, An
         "ann_return": ann,
         "sample_vol": sample_vol,
         "corr": corr,
+        "simple": simple,
+        "ends": ends,
     }
 
 
@@ -413,6 +420,204 @@ def tilt_multiplier(
         "cred": cred,
         "hedge_cut": hedge_cut,
         "notes": notes,
+    }
+
+
+def risk_grade(vol: float) -> Dict[str, str]:
+    """국내 집합투자기구 투자위험등급의 변동성 구간과 같은 경계."""
+    bands = (
+        (0.25, "1등급", "매우 높은 위험"),
+        (0.15, "2등급", "높은 위험"),
+        (0.10, "3등급", "다소 높은 위험"),
+        (0.05, "4등급", "보통 위험"),
+        (0.005, "5등급", "낮은 위험"),
+    )
+    for threshold, grade, name in bands:
+        if vol >= threshold:
+            return {"grade": grade, "name": name}
+    return {"grade": "6등급", "name": "매우 낮은 위험"}
+
+
+def _compound(values):
+    wealth = 1.0
+    for value in values:
+        wealth *= 1.0 + value
+    return wealth
+
+
+def path_stats(simple, ends):
+    count = len(simple)
+    if count < 2 or len(ends) != count:
+        return None
+    wealth = 1.0
+    peak = 1.0
+    peak_at = ends[0]
+    maxdd = 0.0
+    dd_from = ends[0]
+    dd_to = ends[0]
+    for ret, month in zip(simple, ends):
+        wealth *= 1.0 + ret
+        if wealth >= peak:
+            peak = wealth
+            peak_at = month
+        drawdown = wealth / peak - 1.0
+        if drawdown < maxdd:
+            maxdd = drawdown
+            dd_from = peak_at
+            dd_to = month
+    mean = sum(simple) / count
+    var = sum((value - mean) ** 2 for value in simple) / (count - 1)
+    vol = math.sqrt(max(var, 0.0)) * math.sqrt(12.0)
+    cagr = wealth ** (12.0 / count) - 1.0
+    downside = sum(min(0.0, value) ** 2 for value in simple) / count
+    down_vol = math.sqrt(downside) * math.sqrt(12.0)
+    best_i = max(range(count), key=lambda i: simple[i])
+    worst_i = min(range(count), key=lambda i: simple[i])
+    return {
+        "n_months": count,
+        "cagr": cagr,
+        "vol": vol,
+        "sharpe": (cagr / vol) if vol > 1e-12 else None,
+        "sortino": (cagr / down_vol) if down_vol > 1e-12 else None,
+        "calmar": (cagr / abs(maxdd)) if maxdd < 0 else None,
+        "maxdd": maxdd,
+        "maxdd_from": dd_from,
+        "maxdd_to": dd_to,
+        "best": simple[best_i],
+        "best_month": ends[best_i],
+        "worst": simple[worst_i],
+        "worst_month": ends[worst_i],
+        "win_rate": sum(1 for value in simple if value > 0) / float(count),
+    }
+
+
+def _blend(simple_by_code, weights):
+    count = len(next(iter(simple_by_code.values())))
+    out = []
+    for index in range(count):
+        out.append(
+            sum(
+                weights.get(code, 0.0) * simple_by_code[code][index]
+                for code in SLEEVE_ORDER
+            )
+        )
+    return out
+
+
+def _beta(port, bench):
+    count = len(port)
+    if count < 3:
+        return None
+    mean_p = sum(port) / count
+    mean_b = sum(bench) / count
+    var_b = sum((value - mean_b) ** 2 for value in bench) / (count - 1)
+    if var_b <= 1e-18:
+        return None
+    cov = sum(
+        (left - mean_p) * (right - mean_b) for left, right in zip(port, bench)
+    ) / (count - 1)
+    return cov / var_b
+
+
+def _window_row(values, size):
+    if len(values) < size:
+        return {"cum": None, "ann": None}
+    chunk = values[-size:]
+    wealth = _compound(chunk)
+    return {"cum": wealth - 1.0, "ann": wealth ** (12.0 / size) - 1.0}
+
+
+def build_factsheet(sample, mix, order, mu_raw, mu_shrunk, ex_ante_mix, ex_ante_order):
+    def expected(weights, forecasts):
+        return sum(
+            weights.get(code, 0.0) * forecasts.get(code, 0.0) for code in SLEEVE_ORDER
+        )
+
+    books = {}
+    series = {}
+    ends = (sample or {}).get("ends") or []
+    simple = (sample or {}).get("simple")
+    equity = ("DRAM", "ARTY", "XBI")
+    bench = None
+    if simple and ends:
+        bench_w = {
+            code: (1.0 / 3.0 if code in equity else 0.0) for code in SLEEVE_ORDER
+        }
+        bench = _blend(simple, bench_w)
+        for key, weights, vol in (
+            ("mix", mix, ex_ante_mix),
+            ("order", order, ex_ante_order),
+        ):
+            blended = _blend(simple, weights)
+            stats = path_stats(blended, ends)
+            if stats is not None:
+                stats["beta"] = _beta(blended, bench)
+            grade = risk_grade(vol)
+            series[key] = blended
+            books[key] = {
+                "expected_raw": expected(weights, mu_raw),
+                "expected_shrunk": expected(weights, mu_shrunk),
+                "ex_ante_vol": vol,
+                "grade": grade["grade"],
+                "grade_name": grade["name"],
+                "hist": stats,
+            }
+    else:
+        for key, weights, vol in (
+            ("mix", mix, ex_ante_mix),
+            ("order", order, ex_ante_order),
+        ):
+            grade = risk_grade(vol)
+            books[key] = {
+                "expected_raw": expected(weights, mu_raw),
+                "expected_shrunk": expected(weights, mu_shrunk),
+                "ex_ante_vol": vol,
+                "grade": grade["grade"],
+                "grade_name": grade["name"],
+                "hist": None,
+            }
+    periods = []
+    if ends:
+        year = ends[-1][:4]
+        ytd = {"label": "연초 이후"}
+        for key in ("mix", "order"):
+            chosen = [
+                value
+                for value, month in zip(series.get(key) or [], ends)
+                if month.startswith(year)
+            ]
+            ytd[key] = (_compound(chosen) - 1.0) if chosen else None
+            ytd[key + "_ann"] = None
+        periods.append(ytd)
+    for label, size in (
+        ("1개월", 1),
+        ("3개월", 3),
+        ("6개월", 6),
+        ("1년", 12),
+        ("3년", 36),
+        ("5년", 60),
+        ("10년", 120),
+    ):
+        row = {"label": label}
+        for key in ("mix", "order"):
+            window = _window_row(series.get(key) or [], size)
+            row[key] = window["cum"]
+            row[key + "_ann"] = window["ann"] if size >= 12 else None
+        periods.append(row)
+    full = {"label": "전체(연)"}
+    for key in ("mix", "order"):
+        hist = (books.get(key) or {}).get("hist") or {}
+        full[key] = None
+        full[key + "_ann"] = hist.get("cagr")
+    periods.append(full)
+    return {
+        "rf": 0.0,
+        "benchmark": "DRAM·ARTY·XBI 동일가중",
+        "books": books,
+        "periods": periods,
+        "sample_start": (sample or {}).get("start"),
+        "sample_end": (sample or {}).get("end"),
+        "n_months": (sample or {}).get("n_months") or 0,
     }
 
 
@@ -622,10 +827,11 @@ def build_book(
     gross = sum(abs(weights[k]) for k in SLEEVE_ORDER)
     net = sum(weights[k] for k in SLEEVE_ORDER)
     pvol = port_vol(weights, vols, corr)
-    mu_port = sum(
-        weights[k] * next(c["mu"] for c in cards if c["code"] == k)
-        for k in SLEEVE_ORDER
-    )
+    mix_vol = port_vol(mix, vols, corr)
+    mu_raw_map = {card["code"]: card["mu_raw"] for card in cards}
+    mu_map = {card["code"]: card["mu"] for card in cards}
+    mu_port = sum(weights[code] * mu_map[code] for code in SLEEVE_ORDER)
+    factsheet = build_factsheet(sample, mix, weights, mu_raw_map, mu_map, mix_vol, pvol)
     stance, headline, summary = _stance(gross, cards)
     return {
         "meta": {
@@ -641,6 +847,8 @@ def build_book(
             "net": net,
             "port_vol": pvol,
             "port_mu": mu_port,
+            "mix_vol": mix_vol,
+            "mix_mu": factsheet["books"]["mix"]["expected_raw"],
             "target_vol": TARGET_VOL,
             "gross_cap": GROSS_CAP,
             "hurdle_ann": HURDLE_ANN,
@@ -651,6 +859,7 @@ def build_book(
         "naive_weights": naive,
         "sleeves": cards,
         "rules": RULES,
+        "factsheet": factsheet,
         "risk": {
             "method": "롱온리 위험균등 후 분석 가감",
             "sample_start": sample["start"] if sample else None,
