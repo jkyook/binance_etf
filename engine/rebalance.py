@@ -396,6 +396,16 @@ def _print_orders(orders: List[Dict[str, Any]], equity: float, live: bool) -> No
         )
 
 
+PUBLIC_REASON = {
+    "min_notional": "목표 금액이 최소 주문(5 USDT)보다 작습니다.",
+    "min_qty": "수량 단위로 내림하면 최소 주문보다 작습니다.",
+    "band": "목표와 차이가 거래 밴드 안입니다.",
+    "flat": "목표 0, 보유 없음.",
+    "spread": "호가 스프레드가 30bp를 넘습니다.",
+    "basis": "마크가 ETF 가격과 5% 넘게 벌어졌습니다.",
+}
+
+
 def public_summary(
     today: str,
     live: bool,
@@ -423,7 +433,8 @@ def public_summary(
             "target": float(weights.get(code) or 0),
             "actual": actual,
             "action": order.get("action") or ("halt" if stop else "none"),
-            "reason": order.get("reason") or order.get("note") or "",
+            "reason": PUBLIC_REASON.get(order.get("reason_code") or "", "")
+            or ("거래대금 한도로 줄였습니다." if order.get("note") else ""),
             "reason_code": order.get("reason_code") or "",
         }
         if order.get("action") == "order":
@@ -517,6 +528,9 @@ def run(live: bool) -> None:
         for order in orders:
             if order["action"] != "order":
                 continue
+            client.request(
+                "POST", "/fapi/v1/leverage", {"symbol": order["symbol"], "leverage": 1}
+            )
             params = {
                 "symbol": order["symbol"],
                 "side": order["side"],
