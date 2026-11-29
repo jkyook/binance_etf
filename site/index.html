@@ -19,49 +19,94 @@
 </header>
 
 <main>
-  <section class="hero">
-    <div class="hero-text">
-      <div class="eyebrow">DRAM · ARTY · XBI · TMF → 바이낸스 USD-M</div>
-      <h1 id="headline">데이터 불러오는 중…</h1>
-      <p id="summary" class="lead"></p>
-      <p class="note" id="stanceNote"></p>
-    </div>
-    <div class="kpis" id="kpis"></div>
+  <section class="intro">
+    <div class="eyebrow">DRAM · ARTY · XBI · TMF → 바이낸스 USD-M</div>
+    <h1 id="headline">데이터 불러오는 중…</h1>
+    <p class="lead" id="summary"></p>
+    <p class="note" id="stanceNote"></p>
+  </section>
+
+  <section class="compare">
+    <article class="card book">
+      <div class="card-head">
+        <h2>구성</h2>
+        <span class="pill" id="mixGrade"></span>
+      </div>
+      <p class="note">네 상품만으로 나눈 100%입니다. 현금이 없습니다.</p>
+      <div class="alloc">
+        <div class="donut" id="donutMix" role="img" aria-label="구성 비중"></div>
+        <div class="legend-list" id="legendMix"></div>
+      </div>
+      <div class="pair">
+        <div><div class="k">전망 기대수익</div><div class="v" id="mixRet">—</div></div>
+        <div><div class="k">예상 변동성</div><div class="v" id="mixVol">—</div></div>
+      </div>
+    </article>
+    <article class="card book">
+      <div class="card-head">
+        <h2>주문 장부</h2>
+        <span class="pill on" id="orderGrade"></span>
+      </div>
+      <p class="note">구성을 연 변동성 10%에 맞게 줄인 실제 주문입니다. 나머지는 현금입니다.</p>
+      <div class="alloc">
+        <div class="donut" id="donutOrder" role="img" aria-label="주문 장부 비중"></div>
+        <div class="legend-list" id="legendOrder"></div>
+      </div>
+      <div class="pair">
+        <div><div class="k">전망 기대수익</div><div class="v" id="orderRet">—</div></div>
+        <div><div class="k">예상 변동성</div><div class="v" id="orderVol">—</div></div>
+      </div>
+    </article>
   </section>
 
   <section class="card">
     <div class="card-head">
-      <h2>성과</h2>
+      <h2>비중이 줄어드는 과정</h2>
+      <button type="button" class="btn-ghost" data-detail="allocDetail" aria-expanded="false">세부내역</button>
+    </div>
+    <p class="note">같은 종목이 위험균등 → 구성 → 주문으로 작아집니다. 막대 위에 마우스를 올리면 비중이 나옵니다.</p>
+    <div class="chart-box mid"><canvas id="mixBars"></canvas></div>
+    <div class="legend" id="mixLegend"></div>
+    <div id="allocDetail" class="detail" hidden>
+      <div class="table-wrap"><table class="tbl" id="riskTbl"></table></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>같은 비중을 과거에 두면</h2>
       <div class="head-actions">
         <span class="muted" id="factAsOf"></span>
         <button type="button" class="btn-ghost" data-detail="factDetail" aria-expanded="false">세부내역</button>
       </div>
     </div>
-    <h3>모의 성과 <span class="muted">100 = 시작</span></h3>
+    <h3>모의 성과 <span class="muted">100 = 시작 · 마우스를 올리면 그 달의 수익</span></h3>
     <div class="chart-box tall"><canvas id="wealth"></canvas></div>
     <div class="legend" id="wealthLegend"></div>
     <div class="chart-grid">
       <div>
         <h3>최근 누적</h3>
         <div class="chart-box mid"><canvas id="recent"></canvas></div>
+        <div class="legend" id="recentLegend"></div>
       </div>
       <div>
         <h3>장기 연환산</h3>
         <div class="chart-box mid"><canvas id="longrun"></canvas></div>
+        <div class="legend" id="longLegend"></div>
       </div>
     </div>
-    <div class="legend" id="periodLegend"></div>
     <div class="chart-grid">
       <div>
-        <h3>기대수익</h3>
+        <h3>기대수익 · 전망과 모의</h3>
         <div class="chart-box mid"><canvas id="expect"></canvas></div>
+        <div class="legend" id="expectLegend"></div>
       </div>
       <div>
-        <h3>변동성</h3>
+        <h3>변동성 · 예상과 모의</h3>
         <div class="chart-box mid"><canvas id="volChart"></canvas></div>
+        <div class="legend" id="volLegend"></div>
       </div>
     </div>
-    <div class="legend" id="expectLegend"></div>
     <p class="note" id="factNote"></p>
     <div id="factDetail" class="detail" hidden>
       <div class="split2" id="factBooks"></div>
@@ -74,24 +119,10 @@
 
   <section class="card">
     <div class="card-head">
-      <h2>구성</h2>
+      <h2>비중을 가른 수익 · 변동성 · 상관</h2>
       <div class="head-actions">
         <span class="muted" id="riskNote"></span>
-        <button type="button" class="btn-ghost" data-detail="allocDetail" aria-expanded="false">세부내역</button>
-      </div>
-    </div>
-    <div class="chart-grid alloc-grid">
-      <div>
-        <h3>주문 장부</h3>
-        <div class="alloc">
-          <div class="donut" id="donut" role="img" aria-label="주문 장부 비중"></div>
-          <div class="legend-list" id="donutLegend"></div>
-        </div>
-      </div>
-      <div>
-        <h3>위험균등에서 주문까지</h3>
-        <div class="chart-box mid"><canvas id="mixBars"></canvas></div>
-        <div class="legend" id="mixLegend"></div>
+        <button type="button" class="btn-ghost" data-detail="corrDetail" aria-expanded="false">세부내역</button>
       </div>
     </div>
     <div class="chart-grid">
@@ -106,9 +137,8 @@
     </div>
     <h3>상관</h3>
     <div id="heat" class="heat"></div>
-    <p class="note">색이 진할수록 상관이 큽니다. 초록은 같이 움직이고, 빨강은 반대로 움직입니다. 월간 바스켓이라 상장 전 구간과 생존편향이 있습니다.</p>
-    <div id="allocDetail" class="detail" hidden>
-      <div class="table-wrap"><table class="tbl" id="riskTbl"></table></div>
+    <p class="note">색이 진할수록 상관이 큽니다. 칸 위에 마우스를 올리면 상관계수가 나옵니다.</p>
+    <div id="corrDetail" class="detail" hidden>
       <div class="table-wrap"><table class="tbl" id="corrTbl"></table></div>
     </div>
   </section>
@@ -138,6 +168,7 @@
     <p class="note">투자 권유가 아닙니다. 전망 사이트도, 이 포트폴리오도 수익을 보장하지 않습니다. 메모리·바이오·3배 채권은 손실이 원금의 상당 부분이 될 수 있습니다.</p>
   </section>
 </main>
+<div id="tip" class="tip" hidden></div>
 <script src="app.js"></script>
 </body>
 </html>

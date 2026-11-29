@@ -64,6 +64,76 @@
     });
   }
 
+  var tip = document.getElementById("tip");
+
+  function hideTip() {
+    if (tip) tip.hidden = true;
+  }
+
+  function showTip(x, y, text) {
+    if (!tip || !text) return;
+    tip.hidden = false;
+    tip.textContent = text;
+    tip.style.left = (x + 14) + "px";
+    tip.style.top = (y + 16) + "px";
+    var box = tip.getBoundingClientRect();
+    if (box.right > window.innerWidth - 8) tip.style.left = Math.max(8, x - box.width - 12) + "px";
+    if (box.bottom > window.innerHeight - 8) tip.style.top = Math.max(8, y - box.height - 12) + "px";
+  }
+
+  function ensureBarHover(canvas) {
+    if (canvas.__barHover) return;
+    canvas.__barHover = true;
+    canvas.addEventListener("mousemove", function (ev) {
+      var hit = canvas.__hit;
+      if (!hit || hit.kind !== "bars") return;
+      var rect = canvas.getBoundingClientRect();
+      var y = ev.clientY - rect.top;
+      var index = Math.floor((y - hit.top) / hit.rowH);
+      if (index < 0 || index >= hit.labels.length) { hideTip(); return; }
+      var lines = [hit.labels[index]];
+      hit.series.forEach(function (series) {
+        lines.push((series.name ? series.name + "  " : "") + pct(series.values[index], 1, hit.signed !== false));
+      });
+      showTip(ev.clientX, ev.clientY, lines.join("\n"));
+    });
+    canvas.addEventListener("mouseleave", hideTip);
+  }
+
+  function ensureLineHover(canvas) {
+    if (canvas.__lineHover) return;
+    canvas.__lineHover = true;
+    canvas.addEventListener("mousemove", function (ev) {
+      var hit = canvas.__hit;
+      if (!hit || hit.kind !== "line") return;
+      var rect = canvas.getBoundingClientRect();
+      var x = ev.clientX - rect.left;
+      var y = ev.clientY - rect.top;
+      if (x < hit.padL || x > rect.width - hit.padR || y < hit.padT || y > rect.height - hit.padB) {
+        if (canvas.__hoverIndex != null) {
+          canvas.__hoverIndex = null;
+          if (canvas.__paint) canvas.__paint(null);
+        }
+        hideTip();
+        return;
+      }
+      var index = Math.round((x - hit.padL) / Math.max(1, rect.width - hit.padL - hit.padR) * (hit.n - 1));
+      index = Math.max(0, Math.min(hit.n - 1, index));
+      if (canvas.__hoverIndex !== index && canvas.__paint) {
+        canvas.__hoverIndex = index;
+        canvas.__paint(index);
+      }
+      showTip(ev.clientX, ev.clientY, hit.tip(index));
+    });
+    canvas.addEventListener("mouseleave", function () {
+      hideTip();
+      if (canvas.__hoverIndex != null) {
+        canvas.__hoverIndex = null;
+        if (canvas.__paint) canvas.__paint(null);
+      }
+    });
+  }
+
   function setupCanvas(canvas) {
     var ctx = canvas.getContext("2d");
     var width = canvas.clientWidth;
@@ -151,9 +221,18 @@
       var shown = opts.percent ? (tick * 100).toFixed(0) + "%" : tick.toFixed(1);
       ctx.fillText(shown, xOf(tick), view.h - 4);
     });
+    canvas.__hit = {
+      kind: "bars",
+      labels: labels,
+      series: series,
+      top: top,
+      rowH: rowH,
+      signed: opts.signed !== false
+    };
+    ensureBarHover(canvas);
   }
 
-  function drawWealth(canvas, path) {
+  function drawWealth(canvas, path, hoverIndex) {
     if (!canvas) return;
     var view = setupCanvas(canvas);
     var ctx = view.ctx;
@@ -214,15 +293,46 @@
     ctx.restore();
     stroke(mix, colors.mix, 2.2);
     stroke(order, colors.order, 2);
+    if (hoverIndex != null && mix[hoverIndex] != null) {
+      var xi = xOf(hoverIndex);
+      ctx.save();
+      ctx.strokeStyle = colors.ink;
+      ctx.globalAlpha = 0.45;
+      ctx.beginPath();
+      ctx.moveTo(xi, padT);
+      ctx.lineTo(xi, view.h - padB);
+      ctx.stroke();
+      ctx.restore();
+      [[mix[hoverIndex], colors.mix], [order[hoverIndex], colors.order]].forEach(function (pair) {
+        ctx.fillStyle = pair[1];
+        ctx.beginPath();
+        ctx.arc(xi, yOf(pair[0]), 4, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
     ctx.fillStyle = colors.muted;
     ctx.font = "11px sans-serif";
     ctx.textAlign = "left";
     ctx.fillText(months[0] || "", padL, view.h - 6);
     ctx.textAlign = "right";
     ctx.fillText(months[months.length - 1] || "", view.w - padR, view.h - 6);
+    canvas.__hit = {
+      kind: "line",
+      padL: padL,
+      padR: padR,
+      padT: padT,
+      padB: padB,
+      n: mix.length,
+      tip: function (index) {
+        return (months[index] || "") + "\n구성  " + pct(mix[index] - 1, 1) +
+          "\n주문 장부  " + pct((order[index] || 1) - 1, 1);
+      }
+    };
+    canvas.__paint = function (index) { drawWealth(canvas, path, index); };
+    ensureLineHover(canvas);
   }
 
-  function drawEquity(days) {
+  function drawEquity(days, hoverIndex) {
     var canvas = document.getElementById("eq");
     if (!canvas) return;
     var view = setupCanvas(canvas);
@@ -269,6 +379,26 @@
     ctx.font = "11px sans-serif";
     ctx.fillText(num(max, 0), 4, 12);
     ctx.fillText(num(min, 0), 4, view.h - 4);
+    if (hoverIndex != null && values[hoverIndex] != null) {
+      ctx.strokeStyle = colors.ink;
+      ctx.beginPath();
+      ctx.arc(xOf(hoverIndex), yOf(values[hoverIndex]), 5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    canvas.__hit = {
+      kind: "line",
+      padL: pad,
+      padR: pad,
+      padT: pad,
+      padB: pad,
+      n: days.length,
+      tip: function (index) {
+        var day = days[index] || {};
+        return (day.date || "") + "\n평가  " + num(day.equity, 2) + " USDT\n일손익  " + pct(day.ret, 2);
+      }
+    };
+    canvas.__paint = function (index) { drawEquity(days, index); };
+    ensureLineHover(canvas);
   }
 
   function periodValue(periods, label, key) {
@@ -292,9 +422,14 @@
       { name: "주문 장부", color: colors.order }
     ];
     legend("wealthLegend", pair);
-    legend("periodLegend", pair);
+    legend("recentLegend", pair);
+    legend("longLegend", pair);
     legend("expectLegend", [
       { name: "전망", color: colors.mix },
+      { name: "모의", color: colors.order }
+    ]);
+    legend("volLegend", [
+      { name: "예상", color: colors.mix },
       { name: "모의", color: colors.order }
     ]);
     legend("mixLegend", [
@@ -302,39 +437,39 @@
       { name: "구성", color: colors.mix },
       { name: "주문", color: colors.order }
     ]);
-    drawWealth(document.getElementById("wealth"), sheet.path);
+    drawWealth(document.getElementById("wealth"), sheet.path, null);
     var recentLabels = ["연초 이후", "1개월", "3개월", "6개월", "1년"];
     var longLabels = ["1년", "3년", "5년", "10년", "전체(연)"];
     drawHBars(document.getElementById("recent"), recentLabels, [
-      { color: colors.mix, values: recentLabels.map(function (label) { return periodValue(sheet.periods, label, "mix"); }) },
-      { color: colors.order, values: recentLabels.map(function (label) { return periodValue(sheet.periods, label, "order"); }) }
+      { name: "구성", color: colors.mix, values: recentLabels.map(function (label) { return periodValue(sheet.periods, label, "mix"); }) },
+      { name: "주문 장부", color: colors.order, values: recentLabels.map(function (label) { return periodValue(sheet.periods, label, "order"); }) }
     ], { signed: true, percent: true });
     drawHBars(document.getElementById("longrun"), longLabels, [
-      { color: colors.mix, values: longLabels.map(function (label) { return periodValue(sheet.periods, label, "mix_ann"); }) },
-      { color: colors.order, values: longLabels.map(function (label) { return periodValue(sheet.periods, label, "order_ann"); }) }
+      { name: "구성", color: colors.mix, values: longLabels.map(function (label) { return periodValue(sheet.periods, label, "mix_ann"); }) },
+      { name: "주문 장부", color: colors.order, values: longLabels.map(function (label) { return periodValue(sheet.periods, label, "order_ann"); }) }
     ], { signed: true, percent: true });
     drawHBars(document.getElementById("expect"), ["구성", "주문 장부"], [
-      { color: colors.mix, values: [mix.expected_raw, order.expected_raw] },
-      { color: colors.order, values: [mixH.cagr, ordH.cagr] }
+      { name: "전망", color: colors.mix, values: [mix.expected_raw, order.expected_raw] },
+      { name: "모의", color: colors.order, values: [mixH.cagr, ordH.cagr] }
     ], { signed: true, percent: true });
     drawHBars(document.getElementById("volChart"), ["구성", "주문 장부"], [
-      { color: colors.mix, values: [mix.ex_ante_vol, order.ex_ante_vol] },
-      { color: colors.order, values: [mixH.vol, ordH.vol] }
+      { name: "예상", color: colors.mix, values: [mix.ex_ante_vol, order.ex_ante_vol] },
+      { name: "모의", color: colors.order, values: [mixH.vol, ordH.vol] }
     ], { signed: false, percent: true });
 
     var sleeves = data.sleeves || [];
     drawHBars(document.getElementById("mixBars"), ORDER, [
-      { color: colors.base, values: ORDER.map(function (code) { return sleeveField(sleeves, code, "base_weight"); }) },
-      { color: colors.mix, values: ORDER.map(function (code) { return sleeveField(sleeves, code, "mix_weight"); }) },
-      { color: colors.order, values: ORDER.map(function (code) { return sleeveField(sleeves, code, "weight"); }) }
+      { name: "위험균등", color: colors.base, values: ORDER.map(function (code) { return sleeveField(sleeves, code, "base_weight"); }) },
+      { name: "구성", color: colors.mix, values: ORDER.map(function (code) { return sleeveField(sleeves, code, "mix_weight"); }) },
+      { name: "주문", color: colors.order, values: ORDER.map(function (code) { return sleeveField(sleeves, code, "weight"); }) }
     ], { signed: false, percent: true });
     drawHBars(document.getElementById("retBars"), ORDER, [
-      { color: colors.up, values: ORDER.map(function (code) { return sleeveField(sleeves, code, "ann_return"); }) }
+      { name: "기간 수익", color: colors.up, values: ORDER.map(function (code) { return sleeveField(sleeves, code, "ann_return"); }) }
     ], { signed: true, percent: true });
     drawHBars(document.getElementById("sleeveVol"), ORDER, [
-      { color: colors.order, values: ORDER.map(function (code) { return sleeveField(sleeves, code, "vol"); }) }
+      { name: "변동성", color: colors.order, values: ORDER.map(function (code) { return sleeveField(sleeves, code, "vol"); }) }
     ], { signed: false, percent: true });
-    drawEquity((data.ledger || {}).days || []);
+    drawEquity((data.ledger || {}).days || [], null);
   }
 
   function sleeveField(sleeves, code, key) {
@@ -343,36 +478,49 @@
     return found ? found[key] : null;
   }
 
-  function renderDonut(sleeves, gross) {
-    var donut = document.getElementById("donut");
-    var host = document.getElementById("donutLegend");
+  function renderDonut(donutId, legendId, slices) {
+    var donut = document.getElementById(donutId);
+    var host = document.getElementById(legendId);
     if (!donut || !host) return;
     var cursor = 0;
     var stops = [];
+    var built = [];
     host.innerHTML = "";
-    sleeves.forEach(function (card) {
-      var weight = Math.max(0, Number(card.weight) || 0);
-      var next = cursor + weight * 360;
-      if (weight > 0) stops.push(SLEEVE_COLOR[card.code] + " " + cursor.toFixed(2) + "deg " + next.toFixed(2) + "deg");
+    slices.forEach(function (slice) {
+      var weight = Math.max(0, Number(slice.weight) || 0);
+      if (weight <= 0) return;
+      var next = Math.min(360, cursor + weight * 360);
+      stops.push(slice.color + " " + cursor.toFixed(2) + "deg " + next.toFixed(2) + "deg");
+      built.push({ name: slice.name, weight: weight, start: cursor, end: next });
       cursor = next;
       var row = el("span", "lg");
       var sw = el("i", "swatch");
-      sw.style.background = SLEEVE_COLOR[card.code];
+      sw.style.background = slice.color;
       row.appendChild(sw);
-      row.appendChild(document.createTextNode(card.code));
+      row.appendChild(document.createTextNode(slice.name));
       host.appendChild(row);
     });
-    var cash = Math.max(0, 1 - (Number(gross) || 0));
-    if (cash > 0.001) {
-      stops.push(SLEEVE_COLOR.cash + " " + cursor.toFixed(2) + "deg 360deg");
-      var cashRow = el("span", "lg");
-      var swc = el("i", "swatch");
-      swc.style.background = SLEEVE_COLOR.cash;
-      cashRow.appendChild(swc);
-      cashRow.appendChild(document.createTextNode("현금"));
-      host.appendChild(cashRow);
-    }
     donut.style.background = stops.length ? ("conic-gradient(" + stops.join(",") + ")") : "var(--line)";
+    donut.__slices = built;
+    if (donut.__bound) return;
+    donut.__bound = true;
+    donut.addEventListener("mousemove", function (ev) {
+      var rect = donut.getBoundingClientRect();
+      var dx = ev.clientX - rect.left - rect.width / 2;
+      var dy = ev.clientY - rect.top - rect.height / 2;
+      var dist = Math.sqrt(dx * dx + dy * dy);
+      var outer = rect.width / 2;
+      if (dist < outer - 34 || dist > outer) { hideTip(); return; }
+      var deg = Math.atan2(dx, -dy) * 180 / Math.PI;
+      if (deg < 0) deg += 360;
+      var found = null;
+      (donut.__slices || []).forEach(function (slice) {
+        if (deg >= slice.start && deg < slice.end + 0.05) found = slice;
+      });
+      if (!found) { hideTip(); return; }
+      showTip(ev.clientX, ev.clientY, found.name + "\n" + pct(found.weight, 1, false));
+    });
+    donut.addEventListener("mouseleave", hideTip);
   }
 
   function renderHeat(risk) {
@@ -393,7 +541,10 @@
         cell.style.background = corrV >= 0
           ? "rgba(47,207,145," + (0.14 + 0.76 * mag) + ")"
           : "rgba(255,107,107," + (0.14 + 0.76 * mag) + ")";
-        cell.title = code + " · " + codes[j] + " " + (isFinite(corrV) ? corrV.toFixed(2) : "—");
+        cell.addEventListener("mousemove", function (ev) {
+          showTip(ev.clientX, ev.clientY, code + " · " + codes[j] + "\n" + (isFinite(corrV) ? corrV.toFixed(2) : "—"));
+        });
+        cell.addEventListener("mouseleave", hideTip);
         host.appendChild(cell);
       });
     });
@@ -415,6 +566,10 @@
     }
     track.appendChild(bar);
     row.appendChild(track);
+    row.addEventListener("mousemove", function (ev) {
+      showTip(ev.clientX, ev.clientY, label + "\n" + pct(value, 1));
+    });
+    row.addEventListener("mouseleave", hideTip);
     return row;
   }
 
@@ -499,27 +654,39 @@
   function render(data) {
     var meta = data.meta || {};
     document.getElementById("headline").textContent = meta.headline || "비중 없음";
-    document.getElementById("summary").textContent = meta.summary || "";
+    document.getElementById("summary").textContent =
+      "구성은 네 상품만으로 100%를 나눈 비율입니다. 주문 장부는 그 구성을 연 변동성 10%에 맞게 줄여 실제로 내는 주문이고, 나머지는 현금입니다.";
+    document.getElementById("stanceNote").textContent =
+      "기준일 " + (meta.asof || "—") + " · 주문 모드 " + (meta.mode || "paper");
+
+    var ledger = data.ledger || {};
+    var days = ledger.days || [];
+    var sleeves = data.sleeves || [];
+    var books = ((data.factsheet || {}).books) || {};
+    var mixBook = books.mix || {};
+    var orderBook = books.order || {};
+    document.getElementById("mixRet").textContent = pct(mixBook.expected_raw, 1);
+    document.getElementById("mixVol").textContent = pct(mixBook.ex_ante_vol, 1, false);
+    document.getElementById("mixGrade").textContent = mixBook.grade || "";
+    document.getElementById("orderRet").textContent = pct(orderBook.expected_raw, 1);
+    document.getElementById("orderVol").textContent = pct(orderBook.ex_ante_vol, 1, false);
+    document.getElementById("orderGrade").textContent = orderBook.grade || "";
+    renderDonut("donutMix", "legendMix", sleeves.map(function (card) {
+      return { name: card.code, weight: card.mix_weight, color: SLEEVE_COLOR[card.code] };
+    }));
+    var orderSlices = sleeves.map(function (card) {
+      return { name: card.code, weight: card.weight, color: SLEEVE_COLOR[card.code] };
+    });
+    orderSlices.push({ name: "현금", weight: Math.max(0, 1 - (Number(meta.gross) || 0)), color: SLEEVE_COLOR.cash });
+    renderDonut("donutOrder", "legendOrder", orderSlices);
     document.getElementById("upd").textContent = meta.generated_at ? meta.generated_at.replace("T", " ") : "";
     var badge = document.getElementById("fresh");
     badge.textContent = meta.stance || "";
     badge.className = "badge" + (meta.stance === "관망" ? " stale" : "");
-    document.getElementById("stanceNote").textContent = "기준일 " + (meta.asof || "—") + " · 주문 모드 " + (meta.mode || "paper");
-
-    var ledger = data.ledger || {};
-    var days = ledger.days || [];
-    var last = days.length ? days[days.length - 1] : null;
-    var dayCls = last && last.pnl < 0 ? "down" : "up";
-    var kpis = document.getElementById("kpis");
-    kpis.innerHTML = "";
-    kpis.appendChild(kpi("종이 평가", num(ledger.equity, 2), "USDT", ""));
-    kpis.appendChild(kpi("누적", pct(last ? last.cum : 0, 2), last ? ("오늘 " + pct(last.ret, 2)) : "첫 기록", dayCls));
 
     renderFact(data);
-    renderDonut(data.sleeves || [], meta.gross);
     renderHeat(data.risk || {});
 
-    var sleeves = data.sleeves || [];
     var fScale = 0.1;
     var wScale = 0.1;
     sleeves.forEach(function (card) {
