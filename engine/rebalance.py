@@ -8,6 +8,9 @@
 
 대상 심볼은 DRAMUSDT, ARTYUSDT, XBIUSDT, TMFUSDT 뿐입니다.
 다른 포지션은 읽지도, 닫지도 않습니다.
+
+멈춤: 저장소 루트에 HALT 파일을 두거나 ETF_HALT=1 이면 주문하지 않고 기록만 남긴다.
+기록: state/live/DATE.json(비공개, 커밋 안 함), 공개 요약은 비중(%)만 latest.json 의 live 에 넣는다.
 """
 from __future__ import annotations
 
@@ -22,16 +25,32 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from typing import Any, Dict, Optional
+from datetime import datetime
+from typing import Any, Dict, List, Optional
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from pipeline.book import SLEEVE_ORDER, SYMBOLS  # noqa: E402
+from pipeline.config import (  # noqa: E402
+    GROSS_CAP,
+    KST,
+    LIMIT_SLIP,
+    LIQUIDITY_FRAC,
+    MAX_BASIS,
+    MAX_SPREAD_BP,
+    MAX_WEIGHT,
+    REBALANCE_BAND,
+    SLEEVE_ORDER,
+    SYMBOLS,
+)
 
 FAPI = "https://fapi.binance.com"
 BOOK_PATH = os.path.join(ROOT, "site", "data", "latest.json")
+SNAPSHOT_DIR = os.path.join(ROOT, "data", "snapshots")
+LIVE_DIR = os.path.join(ROOT, "state", "live")
+LIVE_PUBLIC = os.path.join(ROOT, "state", "live_public.json")
+HALT_PATH = os.path.join(ROOT, "HALT")
 ALLOW = {SYMBOLS[code]: code for code in SLEEVE_ORDER}
 
 
@@ -42,6 +61,15 @@ def _env(name: str) -> str:
     return raw
 
 
+def _write(path: str, payload: Dict[str, Any]) -> None:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as handle:
+        json.dump(payload, handle, ensure_ascii=False, indent=2)
+        handle.write("\n")
+    os.replace(tmp, path)
+
+
 def load_book(path: str) -> Dict[str, Any]:
     if not os.path.exists(path):
         raise SystemExit("목표 비중이 없습니다. 먼저 python pipeline/run_daily.py 를 실행하세요.")
@@ -49,10 +77,37 @@ def load_book(path: str) -> Dict[str, Any]:
         return json.load(handle)
 
 
+def check_book(book: Dict[str, Any], today: str) -> List[str]:
+    """주문 전에 장부가 오늘 것이고 한도를 지키는지 본다. 문제 목록을 돌려준다."""
+    problems = []
+    asof = (book.get("meta") or {}).get("asof")
+    if asof != today:
+        problems.append("장부 날짜 %s가 오늘 %s와 다릅니다." % (asof, today))
+    weights = book.get("weights") or {}
+    gross = 0.0
+    for code in SLEEVE_ORDER:
+        value = float(weights.get(code) or 0)
+        if value < 0:
+            problems.append("%s 비중이 음수입니다(숏 금지)." % code)
+        if value > MAX_WEIGHT + 1e-9:
+            problems.append("%s 비중 %.1f%%가 종목 한도를 넘습니다." % (code, value * 100))
+        gross += abs(value)
+    if gross > GROSS_CAP + 1e-9:
+        problems.append("총노출 %.1f%%가 한도를 넘습니다." % (gross * 100))
+    return problems
+
+
+def halted() -> Optional[str]:
+    if os.path.exists(HALT_PATH):
+        return "HALT 파일이 있어 주문을 멈췄습니다."
+    if _env("ETF_HALT") == "1":
+        return "ETF_HALT=1 이라 주문을 멈췄습니다."
+    return None
+
+
 def public_get(path: str) -> Any:
     request = urllib.request.Request(
-        FAPI + path,
-        headers={"User-Agent": "dream-etf/1.0"},
+        FAPI + path, headers={"User-Agent": "dream-etf/1.0"}
     )
     with urllib.request.urlopen(request, timeout=20) as response:
         return json.loads(response.read().decode("utf-8"))
@@ -82,6 +137,21 @@ def load_filters() -> Dict[str, Dict[str, float]]:
     return found
 
 
+def load_market() -> Dict[str, Dict[str, float]]:
+    out = {}
+    for symbol in ALLOW:
+        premium = public_get("/fapi/v1/premiumIndex?symbol=" + symbol)
+        top = public_get("/fapi/v1/ticker/bookTicker?symbol=" + symbol)
+        ticker = public_get("/fapi/v1/ticker/24hr?symbol=" + symbol)
+        out[symbol] = {
+            "mark": float(premium.get("markPrice") or 0),
+            "bid": float(top.get("bidPrice") or 0),
+            "ask": float(top.get("askPrice") or 0),
+            "quote_volume": float(ticker.get("quoteVolume") or 0),
+        }
+    return out
+
+
 def floor_step(qty: float, step: float) -> float:
     if step <= 0:
         return qty
@@ -89,7 +159,7 @@ def floor_step(qty: float, step: float) -> float:
     return round(units * step, 8)
 
 
-def limit_price(mark: float, side: str, tick: float, slip: float = 0.001) -> str:
+def limit_price(mark: float, side: str, tick: float, slip: float = LIMIT_SLIP) -> str:
     raw = mark * (1.0 + slip) if side == "BUY" else mark * (1.0 - slip)
     if tick <= 0:
         return "%.8f" % raw
@@ -134,59 +204,128 @@ class Binance:
         return json.loads(body) if body else {}
 
 
+def _skip(
+    symbol: str, reason: str, current: float, target: float, code: str = ""
+) -> Dict[str, Any]:
+    return {
+        "symbol": symbol,
+        "action": "skip",
+        "reason": reason,
+        "reason_code": code,
+        "current_qty": current,
+        "target_qty": target,
+    }
+
+
 def target_orders(
     book: Dict[str, Any],
     equity: float,
     positions: Dict[str, float],
     max_order: float,
     specs: Dict[str, Dict[str, float]],
-) -> list:
+    market: Optional[Dict[str, Dict[str, float]]] = None,
+    band: float = REBALANCE_BAND,
+) -> List[Dict[str, Any]]:
+    """목표와 보유 차이를 주문으로 바꾼다. 늘리는 주문만 밴드·스프레드·괴리·유동성 검사를 받는다."""
     weights = book.get("weights") or {}
     sleeves = {row["code"]: row for row in book.get("sleeves") or []}
     orders = []
     for code in SLEEVE_ORDER:
         symbol = SYMBOLS[code]
         card = sleeves.get(code) or {}
-        mark = float(card.get("mark") or 0)
+        quote = (market or {}).get(symbol) or {}
+        mark = float(quote.get("mark") or card.get("mark") or 0)
         if mark <= 0:
             raise SystemExit("%s 마크 가격이 없습니다. 일일 분석을 다시 실행하세요." % symbol)
         spec = specs[symbol]
         current = float(positions.get(symbol) or 0)
         target_notional = equity * float(weights.get(code) or 0)
         target_qty = target_notional / mark
-        if abs(target_notional) < spec["min_notional"]:
+        if 0 < abs(target_notional) < spec["min_notional"]:
+            if abs(current) < 1e-12:
+                orders.append(
+                    _skip(
+                        symbol,
+                        "목표 %.2f USDT가 최소 주문 %.0f USDT보다 작습니다(지갑 부족)."
+                        % (target_notional, spec["min_notional"]),
+                        current,
+                        target_qty,
+                        "min_notional",
+                    )
+                )
+                continue
             target_qty = 0.0
+        if abs(target_qty) < 1e-12 and abs(current) < 1e-12:
+            orders.append(_skip(symbol, "목표 0, 보유 없음.", current, target_qty, "flat"))
+            continue
         delta = target_qty - current
-        reduce_only = abs(target_qty) < 1e-12 and abs(current) > 0
-        qty = floor_step(abs(delta), spec["step"])
-        if qty < spec["min_qty"]:
+        closing = abs(target_qty) < 1e-12 and abs(current) > 0
+        reducing = closing or (current * delta < 0 and abs(target_qty) < abs(current))
+        delta_notional = abs(delta) * mark
+        threshold = max(spec["min_notional"], band * equity)
+        if not closing and delta_notional < threshold:
             orders.append(
-                {
-                    "symbol": symbol,
-                    "action": "skip",
-                    "reason": "최소 수량 미만",
-                    "current_qty": current,
-                    "target_qty": target_qty,
-                }
+                _skip(
+                    symbol,
+                    "차이 %.2f USDT가 거래 밴드 %.2f USDT 안입니다." % (delta_notional, threshold),
+                    current,
+                    target_qty,
+                    "band",
+                )
             )
             continue
+        bid = float(quote.get("bid") or 0)
+        ask = float(quote.get("ask") or 0)
+        note = ""
+        if not reducing:
+            if bid > 0 and ask >= bid:
+                spread_bp = (ask - bid) / ((ask + bid) / 2.0) * 1e4
+                if spread_bp > MAX_SPREAD_BP:
+                    orders.append(
+                        _skip(
+                            symbol,
+                            "호가 스프레드 %.0fbp가 %.0fbp를 넘습니다."
+                            % (spread_bp, MAX_SPREAD_BP),
+                            current,
+                            target_qty,
+                            "spread",
+                        )
+                    )
+                    continue
+            etf = float(card.get("etf_price") or 0)
+            if etf > 0 and abs(mark / etf - 1.0) > MAX_BASIS:
+                orders.append(
+                    _skip(
+                        symbol,
+                        "마크가 ETF 가격과 %+.1f%% 벌어졌습니다." % ((mark / etf - 1.0) * 100),
+                        current,
+                        target_qty,
+                        "basis",
+                    )
+                )
+                continue
+            volume = float(quote.get("quote_volume") or 0)
+            if volume > 0 and delta_notional > LIQUIDITY_FRAC * volume:
+                delta = math.copysign(LIQUIDITY_FRAC * volume / mark, delta)
+                note = "24시간 거래대금의 %.0f%%로 줄였습니다." % (LIQUIDITY_FRAC * 100)
+        qty = floor_step(abs(delta), spec["step"])
         notional = qty * mark
+        if qty < spec["min_qty"] or (notional < spec["min_notional"] and not closing):
+            orders.append(
+                _skip(
+                    symbol,
+                    "수량 단위로 내림하면 최소 수량·주문 금액보다 작습니다." + (" " + note if note else ""),
+                    current,
+                    target_qty,
+                    "min_qty",
+                )
+            )
+            continue
         if notional - max_order > 1e-6:
             raise SystemExit(
                 "%s 주문 명목 %.0f USDT가 한도 %.0f 를 넘습니다. ETF_MAX_ORDER_USDT 를 확인하세요."
                 % (symbol, notional, max_order)
             )
-        if notional < spec["min_notional"] and not reduce_only:
-            orders.append(
-                {
-                    "symbol": symbol,
-                    "action": "skip",
-                    "reason": "최소 명목 미만",
-                    "current_qty": current,
-                    "target_qty": target_qty,
-                }
-            )
-            continue
         side = "BUY" if delta > 0 else "SELL"
         orders.append(
             {
@@ -197,13 +336,29 @@ def target_orders(
                 "timeInForce": "IOC",
                 "quantity": qty,
                 "price": limit_price(mark, side, spec["tick"]),
-                "reduceOnly": reduce_only,
+                "mark": mark,
+                "reduceOnly": reducing,
                 "current_qty": current,
                 "target_qty": target_qty,
                 "notional": notional,
+                "note": note,
             }
         )
     return orders
+
+
+def min_equity(
+    weights: Dict[str, float],
+    specs: Dict[str, Dict[str, float]],
+    band: float = REBALANCE_BAND,
+) -> float:
+    """모든 목표 슬리브가 최소 주문 금액을 넘으려면 필요한 지갑 크기."""
+    need = 0.0
+    for code in SLEEVE_ORDER:
+        weight = float(weights.get(code) or 0)
+        if weight > 0:
+            need = max(need, specs[SYMBOLS[code]]["min_notional"] / weight)
+    return need
 
 
 def order_cap(equity: float, live: bool, configured: str) -> float:
@@ -219,7 +374,7 @@ def order_cap(equity: float, live: bool, configured: str) -> float:
     return 500.0
 
 
-def _print_orders(orders: list, equity: float, live: bool) -> None:
+def _print_orders(orders: List[Dict[str, Any]], equity: float, live: bool) -> None:
     mode = "실주문" if live else "종이"
     print("%s  equity %.2f USDT" % (mode, equity))
     for order in orders:
@@ -227,7 +382,7 @@ def _print_orders(orders: list, equity: float, live: bool) -> None:
             print("  %s 유지 (%s)" % (order["symbol"], order["reason"]))
             continue
         print(
-            "  %s %s %s qty %s @ %s  reduceOnly=%s  ~%.2f USDT"
+            "  %s %s %s qty %s @ %s  reduceOnly=%s  ~%.2f USDT %s"
             % (
                 order["side"],
                 order["symbol"],
@@ -236,16 +391,96 @@ def _print_orders(orders: list, equity: float, live: bool) -> None:
                 order["price"],
                 order["reduceOnly"],
                 order["notional"],
+                order.get("note") or "",
             )
         )
 
 
+def public_summary(
+    today: str,
+    live: bool,
+    stop: Optional[str],
+    book: Dict[str, Any],
+    equity: float,
+    positions_after: Dict[str, float],
+    marks: Dict[str, float],
+    orders: List[Dict[str, Any]],
+    need: float,
+) -> Dict[str, Any]:
+    """공개용. 금액·수량·주문번호 없이 비중과 사유만."""
+    weights = book.get("weights") or {}
+    rows = []
+    for code in SLEEVE_ORDER:
+        symbol = SYMBOLS[code]
+        order = next((o for o in orders if o["symbol"] == symbol), None) or {}
+        actual = (
+            positions_after.get(symbol, 0.0) * marks.get(symbol, 0.0) / equity
+            if equity > 0
+            else 0.0
+        )
+        row = {
+            "code": code,
+            "target": float(weights.get(code) or 0),
+            "actual": actual,
+            "action": order.get("action") or ("halt" if stop else "none"),
+            "reason": order.get("reason") or order.get("note") or "",
+            "reason_code": order.get("reason_code") or "",
+        }
+        if order.get("action") == "order":
+            row["side"] = order["side"]
+            row["fill_ratio"] = order.get("fill_ratio")
+            row["slippage_bp"] = order.get("slippage_bp")
+        rows.append(row)
+    return {
+        "date": today,
+        "time": datetime.now(KST).strftime("%H:%M"),
+        "mode": "live" if live else "paper",
+        "halted": stop,
+        "rows": rows,
+        "target_gross": sum(r["target"] for r in rows),
+        "actual_gross": sum(abs(r["actual"]) for r in rows),
+        "tracking_gap": sum(abs(r["target"] - r["actual"]) for r in rows),
+        "min_equity_usdt": round(need, 0),
+        "wallet_ok": equity >= need if need > 0 else True,
+    }
+
+
+def _inject_public(summary: Dict[str, Any]) -> None:
+    _write(LIVE_PUBLIC, summary)
+    for path in (BOOK_PATH, os.path.join(SNAPSHOT_DIR, summary["date"] + ".json")):
+        if not os.path.exists(path):
+            continue
+        with open(path, "r", encoding="utf-8") as handle:
+            payload = json.load(handle)
+        payload["live"] = summary
+        _write(path, payload)
+
+
+def _positions(client: Binance) -> Dict[str, Dict[str, float]]:
+    out = {}
+    for row in client.request("GET", "/fapi/v2/positionRisk"):
+        symbol = row.get("symbol")
+        if symbol in ALLOW:
+            out[symbol] = {
+                "qty": float(row.get("positionAmt") or 0),
+                "mark": float(row.get("markPrice") or 0),
+            }
+    return out
+
+
 def run(live: bool) -> None:
     book = load_book(BOOK_PATH)
+    today = datetime.now(KST).strftime("%Y-%m-%d")
     mode = _env("ETF_MODE") or "paper"
     confirm = _env("ETF_LIVE_CONFIRM")
     if live and (mode != "live" or confirm != "YES"):
         raise SystemExit("실주문은 ETF_MODE=live 와 ETF_LIVE_CONFIRM=YES 가 함께 있어야 합니다.")
+    problems = check_book(book, today)
+    if problems and live:
+        raise SystemExit("장부 검사 실패: " + " ".join(problems))
+    for problem in problems:
+        print("경고:", problem)
+    stop = halted()
     equity = float(_env("ETF_PAPER_EQUITY") or 10000)
     positions = {symbol: 0.0 for symbol in ALLOW}
     client: Optional[Binance] = None
@@ -262,39 +497,78 @@ def run(live: bool) -> None:
         equity = float(account.get("totalWalletBalance") or 0)
         if equity <= 0:
             raise SystemExit("선물 지갑 잔고가 0입니다.")
-        risks = client.request("GET", "/fapi/v2/positionRisk")
-        for row in risks:
-            symbol = row.get("symbol")
-            if symbol in ALLOW:
-                positions[symbol] = float(row.get("positionAmt") or 0)
+        positions = {symbol: row["qty"] for symbol, row in _positions(client).items()}
         for symbol in ALLOW:
-            client.request(
-                "POST", "/fapi/v1/leverage", {"symbol": symbol, "leverage": 1}
-            )
+            positions.setdefault(symbol, 0.0)
+    specs = load_filters()
+    market = load_market()
     max_order = order_cap(equity, live, _env("ETF_MAX_ORDER_USDT"))
-    orders = target_orders(book, equity, positions, max_order, load_filters())
+    orders = target_orders(book, equity, positions, max_order, specs, market)
+    need = min_equity(book.get("weights") or {}, specs)
     _print_orders(orders, equity, live)
+    if need > equity:
+        print(
+            "지갑 %.0f USDT로는 모든 슬리브를 담을 수 없습니다. 최소 약 %.0f USDT가 필요합니다." % (equity, need)
+        )
+    if stop:
+        print(stop)
+    results = []
+    if live and client is not None and not stop:
+        for order in orders:
+            if order["action"] != "order":
+                continue
+            params = {
+                "symbol": order["symbol"],
+                "side": order["side"],
+                "type": "LIMIT",
+                "timeInForce": "IOC",
+                "quantity": order["quantity"],
+                "price": order["price"],
+                "newOrderRespType": "RESULT",
+            }
+            if order["reduceOnly"]:
+                params["reduceOnly"] = "true"
+            result = client.request("POST", "/fapi/v1/order", params)
+            filled = float(result.get("executedQty") or 0)
+            avg = float(result.get("avgPrice") or 0)
+            order["fill_ratio"] = (
+                filled / order["quantity"] if order["quantity"] else 0.0
+            )
+            if filled > 0 and avg > 0:
+                sign = 1.0 if order["side"] == "BUY" else -1.0
+                order["slippage_bp"] = sign * (avg / order["mark"] - 1.0) * 1e4
+            results.append(result)
+            print(
+                "  접수 %s status=%s 체결 %.0f%%"
+                % (order["symbol"], result.get("status"), order["fill_ratio"] * 100)
+            )
     if not live or client is None:
         print("주문을 보내지 않았습니다.")
-        return
-    for order in orders:
-        if order["action"] != "order":
-            continue
-        params = {
-            "symbol": order["symbol"],
-            "side": order["side"],
-            "type": "LIMIT",
-            "timeInForce": "IOC",
-            "quantity": order["quantity"],
-            "price": order["price"],
-            "newOrderRespType": "RESULT",
+        after = {symbol: positions.get(symbol, 0.0) for symbol in ALLOW}
+        marks = {symbol: market[symbol]["mark"] for symbol in ALLOW}
+    else:
+        state = _positions(client)
+        after = {symbol: state.get(symbol, {}).get("qty", 0.0) for symbol in ALLOW}
+        marks = {
+            symbol: state.get(symbol, {}).get("mark") or market[symbol]["mark"]
+            for symbol in ALLOW
         }
-        if order["reduceOnly"]:
-            params["reduceOnly"] = "true"
-        result = client.request("POST", "/fapi/v1/order", params)
-        print(
-            "  접수 %s %s status=%s"
-            % (order["symbol"], result.get("orderId"), result.get("status"))
+        _write(
+            os.path.join(LIVE_DIR, today + ".json"),
+            {
+                "date": today,
+                "equity": equity,
+                "positions_before": positions,
+                "positions_after": after,
+                "marks": marks,
+                "orders": orders,
+                "results": results,
+                "halted": stop,
+            },
+        )
+    if live:
+        _inject_public(
+            public_summary(today, live, stop, book, equity, after, marks, orders, need)
         )
 
 

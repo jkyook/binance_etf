@@ -6,3 +6,5 @@ __pycache__/
 data/*.tmp
 site/data/*.tmp
 .DS_Store
+state/
+HALT
