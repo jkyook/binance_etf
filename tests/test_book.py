@@ -10,9 +10,20 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from engine.credentials import parse_env_file  # noqa: E402
-from engine.rebalance import floor_step, limit_price, order_cap  # noqa: E402
+from engine.rebalance import (  # noqa: E402
+    check_book,
+    floor_step,
+    limit_price,
+    min_equity,
+    order_cap,
+    target_orders,
+)
+from pipeline.backtest import walk_forward  # noqa: E402
+from pipeline.risk import monthly_returns, risk_contributions  # noqa: E402
+from pipeline.signals import carry_multiplier, funding_estimate  # noqa: E402
 from pipeline.book import (  # noqa: E402
     SLEEVE_ORDER,
+    SYMBOLS,
     annual_mu,
     apply_mark,
     build_book,
@@ -23,7 +34,6 @@ from pipeline.book import (  # noqa: E402
     port_vol,
     risk_grade,
     scale_weights,
-    tilt_multiplier,
 )
 
 
@@ -107,15 +117,51 @@ def _sleeve(
     }
 
 
-def _marks():
-    return {code: {"mark": 100.0, "funding_ann": 0.0} for code in SLEEVE_ORDER}
+def _marks(funding=None):
+    return {
+        code: {"mark": 100.0, "funding_ann": (funding or {}).get(code, 0.0)}
+        for code in SLEEVE_ORDER
+    }
+
+
+def _history(hedge=-0.6, months=130):
+    """주식 공통 요인 + 개별 잡음. TMF 는 공통 요인에 hedge 만큼 실린다."""
+    out = {code: [] for code in SLEEVE_ORDER}
+    levels = {code: 100.0 for code in SLEEVE_ORDER}
+    for t in range(months):
+        year = 2016 + t // 12
+        month = t % 12 + 1
+        factor = 0.05 * math.sin(t * 1.7) + 0.03 * math.cos(t * 0.6)
+        rets = {
+            "DRAM": 0.008 + 1.2 * factor + 0.03 * math.sin(t * 2.9),
+            "ARTY": 0.007 + 1.0 * factor + 0.03 * math.cos(t * 3.7),
+            "XBI": 0.005 + 0.8 * factor + 0.04 * math.sin(t * 5.3 + 1.0),
+            "TMF": 0.002 + hedge * factor + 0.03 * math.cos(t * 4.1 + 2.0),
+        }
+        for code in SLEEVE_ORDER:
+            levels[code] *= 1.0 + rets[code]
+            out[code].append({"d": "%04d-%02d-28" % (year, month), "v": levels[code]})
+    return out
+
+
+def _with_history(sleeves, hedge=-0.6):
+    hist = _history(hedge)
+    out = {}
+    for code, raw in sleeves.items():
+        copy = dict(raw)
+        copy["history_basket"] = hist[code]
+        out[code] = copy
+    return out
 
 
 class BookTests(unittest.TestCase):
     def test_negative_ic_is_flat_even_if_forecast_is_large(self):
-        sleeves = {code: _sleeve(0.20, 0.25, ic=-0.05) for code in SLEEVE_ORDER}
+        sleeves = _with_history(
+            {code: _sleeve(0.20, 0.25, ic=-0.05) for code in SLEEVE_ORDER}
+        )
         book = build_book(sleeves, _marks(), "2026-11-29", "2026-11-29T18:00")
         self.assertEqual(book["meta"]["stance"], "운용")
+        self.assertTrue(book["risk"]["hedge_on"])
         self.assertGreater(book["meta"]["gross"], 0.05)
         self.assertLessEqual(book["meta"]["port_vol"], 0.10 + 1e-9)
         self.assertTrue(all(book["weights"][c] > 0 for c in SLEEVE_ORDER))
@@ -131,9 +177,9 @@ class BookTests(unittest.TestCase):
 
     def test_small_edge_after_haircut_stays_cash(self):
         # IC는 약하게 플러스지만 기대가 작다.
-        sleeves = {
-            code: _sleeve(0.03, 0.04, ic=0.05, n_eval=40) for code in SLEEVE_ORDER
-        }
+        sleeves = _with_history(
+            {code: _sleeve(0.03, 0.04, ic=0.05, n_eval=40) for code in SLEEVE_ORDER}
+        )
         book = build_book(sleeves, _marks(), "2026-11-29", "2026-11-29T18:00")
         self.assertEqual(book["meta"]["stance"], "운용")
         self.assertTrue(all(book["weights"][c] > 0 for c in SLEEVE_ORDER))
@@ -249,13 +295,150 @@ class BookTests(unittest.TestCase):
         self.assertAlmostEqual(weights["DRAM"], 0.40, places=2)
         self.assertAlmostEqual(sum(weights.values()), 1.0, places=6)
 
-    def test_bad_hedge_history_cuts_the_multiplier(self):
-        cut = tilt_multiplier(-0.04, 0.02, -0.15, 0.18)
-        kept = tilt_multiplier(-0.04, 0.02, -0.15, -0.30)
-        self.assertTrue(cut["hedge_cut"])
-        self.assertFalse(kept["hedge_cut"])
-        self.assertLess(cut["multiplier"], kept["multiplier"])
-        self.assertGreater(cut["multiplier"], 0)
+    def test_risk_parity_converges_with_negative_correlation(self):
+        vols = {"DRAM": 0.45, "ARTY": 0.40, "XBI": 0.35, "TMF": 0.50}
+        corr = {
+            "DRAM": {"DRAM": 1.0, "ARTY": 0.7, "XBI": 0.4, "TMF": -0.4},
+            "ARTY": {"DRAM": 0.7, "ARTY": 1.0, "XBI": 0.4, "TMF": -0.3},
+            "XBI": {"DRAM": 0.4, "ARTY": 0.4, "XBI": 1.0, "TMF": -0.2},
+            "TMF": {"DRAM": -0.4, "ARTY": -0.3, "XBI": -0.2, "TMF": 1.0},
+        }
+        weights = equal_risk_weights(vols, corr)
+        contrib = risk_contributions(weights, vols, corr)
+        for code in SLEEVE_ORDER:
+            self.assertAlmostEqual(contrib[code], 0.25, places=6)
+
+    def test_tmf_only_when_it_hedges(self):
+        base = {code: _sleeve(0.05, 0.05, ic=0.1) for code in SLEEVE_ORDER}
+        hedged = build_book(_with_history(base, -0.6), _marks(), "2026-11-29", "t")
+        joined = build_book(_with_history(base, 0.8), _marks(), "2026-11-29", "t")
+        self.assertLess(hedged["risk"]["hedge_corr"], 0)
+        self.assertGreater(hedged["weights"]["TMF"], 0)
+        self.assertGreater(joined["risk"]["hedge_corr"], 0)
+        self.assertEqual(joined["weights"]["TMF"], 0)
+        self.assertIn("헤지", joined["sleeves"][3]["blocked"])
+
+    def test_funding_cuts_weight(self):
+        sleeves = _with_history(
+            {code: _sleeve(0.05, 0.05, ic=0.1) for code in SLEEVE_ORDER}
+        )
+        free = build_book(sleeves, _marks(), "2026-11-29", "t")
+        paid = build_book(sleeves, _marks({"DRAM": 0.10}), "2026-11-29", "t")
+        self.assertLess(
+            paid["sleeves"][0]["mix_weight"], free["sleeves"][0]["mix_weight"]
+        )
+        self.assertLess(
+            paid["factsheet"]["books"]["mix"]["net_raw"],
+            paid["factsheet"]["books"]["mix"]["expected_raw"],
+        )
+        self.assertAlmostEqual(carry_multiplier(0.08, 0.40), 0.5)
+        self.assertEqual(carry_multiplier(0.50, 0.40), 0.0)
+        self.assertEqual(carry_multiplier(-0.20, 0.40), 1.2)
+
+    def test_short_funding_history_does_not_count_as_income(self):
+        short = funding_estimate([-0.001] * 30, 8.0)
+        self.assertEqual(short["ann"], 0.0)
+        self.assertLess(short["raw_ann"], 0)
+        long = funding_estimate([0.0001] * 90, 8.0)
+        self.assertAlmostEqual(long["ann"], 0.0001 * 3 * 365)
+        self.assertEqual(funding_estimate([0.01] * 90, 8.0)["ann"], 0.25)
+
+    def test_walk_forward_uses_only_past_months(self):
+        sleeves = _with_history(
+            {code: _sleeve(0.0, 0.0, ic=0.0) for code in SLEEVE_ORDER}
+        )
+        returns = monthly_returns(sleeves)
+        wf = walk_forward(returns)
+        self.assertEqual(len(wf["order"]), len(returns["ends"]) - 36)
+        self.assertLessEqual(wf["exante_vol"], 0.10 + 1e-9)
+        # 마지막 달 수익을 바꿔도 그 달 이전 경로는 그대로다.
+        bumped = {k: list(v) for k, v in returns["simple"].items()}
+        bumped["DRAM"][-1] += 0.5
+        wf2 = walk_forward(dict(returns, simple=bumped))
+        self.assertEqual(wf["order"][:-1], wf2["order"][:-1])
+        self.assertNotEqual(wf["order"][-1], wf2["order"][-1])
+
+    def test_paper_ledger_keeps_drift_inside_band(self):
+        ledger = new_ledger(10000)
+        weights = {code: 0.0 for code in SLEEVE_ORDER}
+        weights["DRAM"] = 0.20
+        apply_mark(
+            ledger, "2026-11-27", weights, {c: 100.0 for c in SLEEVE_ORDER}, "운용"
+        )
+        row = apply_mark(
+            ledger, "2026-11-28", weights, {c: 102.0 for c in SLEEVE_ORDER}, "운용"
+        )
+        self.assertEqual(row["fee"], 0.0)
+        self.assertEqual(row["held_in_band"], ["DRAM"])
+        weights["DRAM"] = 0.0
+        row = apply_mark(
+            ledger, "2026-11-29", weights, {c: 102.0 for c in SLEEVE_ORDER}, "운용"
+        )
+        self.assertGreater(row["fee"], 0.0)
+        self.assertEqual(row["weights"]["DRAM"], 0.0)
+
+    def test_order_guards(self):
+        specs = {
+            SYMBOLS[c]: {
+                "step": 0.01,
+                "min_qty": 0.01,
+                "tick": 0.01,
+                "min_notional": 5.0,
+            }
+            for c in SLEEVE_ORDER
+        }
+        book = {
+            "weights": {"DRAM": 0.20, "ARTY": 0.20, "XBI": 0.20, "TMF": 0.0},
+            "sleeves": [
+                {"code": c, "mark": 100.0, "etf_price": 100.0} for c in SLEEVE_ORDER
+            ],
+        }
+        market = {
+            "DRAMUSDT": {
+                "mark": 100.0,
+                "bid": 99.99,
+                "ask": 100.01,
+                "quote_volume": 1e7,
+            },
+            "ARTYUSDT": {"mark": 100.0, "bid": 99.0, "ask": 101.0, "quote_volume": 1e7},
+            "XBIUSDT": {
+                "mark": 100.0,
+                "bid": 99.99,
+                "ask": 100.01,
+                "quote_volume": 20000.0,
+            },
+            "TMFUSDT": {
+                "mark": 100.0,
+                "bid": 99.99,
+                "ask": 100.01,
+                "quote_volume": 1e7,
+            },
+        }
+        positions = {"DRAMUSDT": 19.5, "ARTYUSDT": 0.0, "XBIUSDT": 0.0, "TMFUSDT": 1.0}
+        orders = {
+            o["symbol"]: o
+            for o in target_orders(book, 10000, positions, 5000, specs, market)
+        }
+        self.assertEqual(orders["DRAMUSDT"]["reason_code"], "band")
+        self.assertEqual(orders["ARTYUSDT"]["reason_code"], "spread")
+        self.assertAlmostEqual(orders["XBIUSDT"]["notional"], 1000.0, places=6)
+        self.assertTrue(orders["TMFUSDT"]["reduceOnly"])
+        small = target_orders(book, 20, {s: 0.0 for s in specs}, 500, specs, market)
+        self.assertTrue(all(o["action"] == "skip" for o in small))
+        self.assertEqual(min_equity(book["weights"], specs), 25.0)
+
+    def test_book_check_rejects_old_or_oversized_book(self):
+        good = {
+            "meta": {"asof": "2026-11-29"},
+            "weights": {"DRAM": 0.2, "ARTY": 0.2, "XBI": 0.1, "TMF": 0.0},
+        }
+        self.assertEqual(check_book(good, "2026-11-29"), [])
+        self.assertTrue(check_book(good, "2026-11-30"))
+        big = {
+            "meta": {"asof": "2026-11-29"},
+            "weights": {"DRAM": 0.3, "ARTY": 0.0, "XBI": 0.0, "TMF": -0.1},
+        }
+        self.assertEqual(len(check_book(big, "2026-11-29")), 2)
 
     def test_path_stats_and_risk_grade(self):
         stats = path_stats([0.10, -0.50, 0.20], ["2020-01", "2020-02", "2020-03"])
@@ -266,21 +449,23 @@ class BookTests(unittest.TestCase):
         self.assertEqual(risk_grade(0.02)["grade"], "5등급")
 
     def test_factsheet_path_compounds_monthly_returns(self):
-        simple = {code: [0.10, -0.10] for code in SLEEVE_ORDER}
-        simple["TMF"] = [0.0, 0.0]
         flat = {code: 0.0 for code in SLEEVE_ORDER}
+        wf = {
+            "start": "2020-01",
+            "end": "2020-03",
+            "ends": ["2020-02", "2020-03"],
+            "mix": [0.10, -0.10],
+            "order": [0.0, 0.0],
+            "order_net": [-0.01, -0.01],
+            "bench": [0.05, -0.05],
+        }
         sheet = build_factsheet(
-            {
-                "start": "2020-01",
-                "end": "2020-03",
-                "n_months": 2,
-                "ends": ["2020-02", "2020-03"],
-                "simple": simple,
-            },
+            wf,
             {"DRAM": 1.0, "ARTY": 0.0, "XBI": 0.0, "TMF": 0.0},
             flat,
+            {"DRAM": 0.10, "ARTY": 0.0, "XBI": 0.0, "TMF": 0.0},
             flat,
-            flat,
+            {"DRAM": 0.04, "ARTY": 0.0, "XBI": 0.0, "TMF": 0.0},
             0.20,
             0.0,
         )
@@ -288,6 +473,7 @@ class BookTests(unittest.TestCase):
         self.assertAlmostEqual(sheet["path"]["mix"][1], 1.1, places=4)
         self.assertAlmostEqual(sheet["path"]["mix"][2], 0.99, places=4)
         self.assertEqual(sheet["path"]["order"], [1.0, 1.0, 1.0])
+        self.assertAlmostEqual(sheet["books"]["mix"]["net_raw"], 0.06)
 
     def test_order_cap_stays_small_until_live(self):
         self.assertEqual(order_cap(10000, False, ""), 500)

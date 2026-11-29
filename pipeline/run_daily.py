@@ -12,6 +12,7 @@ import argparse
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.request
 from datetime import datetime
@@ -31,6 +32,11 @@ from pipeline.book import (  # noqa: E402
     new_ledger,
     today_kst,
 )
+from pipeline.config import HISTORY_START  # noqa: E402
+from pipeline.signals import funding_estimate  # noqa: E402
+
+FUNDING_DAYS = 30
+LIVE_PUBLIC = os.path.join(ROOT, "state", "live_public.json")
 
 ARCHIVE = os.path.join(ROOT, "data", "archive")
 LEDGER_PATH = os.path.join(ROOT, "data", "ledger.json")
@@ -154,7 +160,7 @@ def _trim_sleeve(raw: Dict[str, Any]) -> Dict[str, Any]:
         "history_basket": [
             {"d": row.get("d"), "v": row.get("v")}
             for row in (raw.get("history_basket") or [])
-            if str(row.get("d") or "")[:7] >= "2015-01" and row.get("v")
+            if str(row.get("d") or "")[:7] >= HISTORY_START and row.get("v")
         ],
     }
 
@@ -179,25 +185,65 @@ def fetch_sleeves(asof: str, offline: bool) -> Dict[str, Dict[str, Any]]:
     return sleeves
 
 
-def fetch_marks(offline: bool) -> Dict[str, Dict[str, Any]]:
-    marks: Dict[str, Dict[str, Any]] = {}
+def _funding_intervals() -> Dict[str, float]:
+    """주기가 8시간이 아닌 심볼만 fundingInfo 에 나온다."""
+    try:
+        rows = _get(FAPI + "/fapi/v1/fundingInfo")
+    except (urllib.error.URLError, TimeoutError, ValueError):
+        return {}
+    out = {}
+    for row in rows if isinstance(rows, list) else []:
+        hours = row.get("fundingIntervalHours")
+        if row.get("symbol") and hours:
+            out[str(row["symbol"])] = float(hours)
+    return out
+
+
+def fetch_marks(asof: str, offline: bool) -> Dict[str, Dict[str, Any]]:
+    dest = os.path.join(ARCHIVE, asof, "marks.json")
     if offline:
+        if os.path.exists(dest):
+            with open(dest, "r", encoding="utf-8") as handle:
+                return json.load(handle)
         return {code: {} for code in SLEEVE_ORDER}
+    intervals = _funding_intervals()
+    since = int((time.time() - FUNDING_DAYS * 86400) * 1000)
+    marks: Dict[str, Dict[str, Any]] = {}
     for code in SLEEVE_ORDER:
         symbol = SYMBOLS[code]
         try:
             premium = _get(FAPI + "/fapi/v1/premiumIndex?symbol=" + symbol)
+            history = _get(
+                FAPI
+                + "/fapi/v1/fundingRate?symbol=%s&startTime=%d&limit=1000"
+                % (symbol, since)
+            )
+            ticker = _get(FAPI + "/fapi/v1/ticker/24hr?symbol=" + symbol)
+            top = _get(FAPI + "/fapi/v1/ticker/bookTicker?symbol=" + symbol)
         except (urllib.error.URLError, TimeoutError, ValueError) as exc:
             raise SystemExit("%s 시세 조회 실패: %s" % (symbol, exc))
-        rate = float(premium.get("lastFundingRate") or 0)
-        # 펀딩 주기를 모르면 8시간(연 3*365)으로 본다. 0이면 비용도 0이다.
+        rates = [
+            float(row.get("fundingRate") or 0)
+            for row in history
+            if isinstance(row, dict)
+        ]
+        estimate = funding_estimate(rates, intervals.get(symbol, 8.0))
+        bid = float(top.get("bidPrice") or 0)
+        ask = float(top.get("askPrice") or 0)
+        mid = (bid + ask) / 2.0
         marks[code] = {
             "symbol": symbol,
             "mark": float(premium.get("markPrice") or 0),
             "index": float(premium.get("indexPrice") or 0),
-            "funding_rate": rate,
-            "funding_ann": rate * 3 * 365,
+            "funding_interval_h": intervals.get(symbol, 8.0),
+            "funding_ann": estimate["ann"],
+            "funding_raw": estimate["raw_ann"],
+            "funding_n": estimate["n"],
+            "funding_note": estimate["note"],
+            "quote_volume": float(ticker.get("quoteVolume") or 0),
+            "spread_bp": ((ask - bid) / mid * 1e4) if mid > 0 and ask >= bid else None,
         }
+    _write(dest, marks)
     return marks
 
 
@@ -219,6 +265,7 @@ def public_view(book: Dict[str, Any], ledger: Dict[str, Any]) -> Dict[str, Any]:
                 "ret": row.get("ret"),
                 "cum": row.get("cum"),
                 "fee": row.get("fee"),
+                "turnover": row.get("turnover"),
                 "weights": row.get("weights"),
                 "marks": row.get("marks"),
                 "stance": row.get("stance"),
@@ -230,6 +277,9 @@ def public_view(book: Dict[str, Any], ledger: Dict[str, Any]) -> Dict[str, Any]:
         "equity": ledger.get("equity"),
         "days": days[-400:],
     }
+    if os.path.exists(LIVE_PUBLIC):
+        with open(LIVE_PUBLIC, "r", encoding="utf-8") as handle:
+            payload["live"] = json.load(handle)
     return payload
 
 
@@ -237,7 +287,7 @@ def run(offline: bool) -> Dict[str, Any]:
     now = datetime.now(KST)
     asof = today_kst(now)
     sleeves = fetch_sleeves(asof, offline)
-    marks = fetch_marks(offline)
+    marks = fetch_marks(asof, offline)
     book = build_book(
         sleeves,
         marks,

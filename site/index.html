@@ -38,8 +38,8 @@
         <div class="legend-list" id="legendMix"></div>
       </div>
       <div class="pair">
-        <div><div class="k">전망 기대수익</div><div class="v" id="mixRet">—</div></div>
-        <div><div class="k">예상 변동성</div><div class="v" id="mixVol">—</div></div>
+        <div><div class="k">펀딩 뺀 기대수익</div><div class="v" id="mixRet">—</div><div class="s" id="mixRetSub"></div></div>
+        <div><div class="k">예상 변동성</div><div class="v" id="mixVol">—</div><div class="s" id="mixVolSub"></div></div>
       </div>
     </article>
     <article class="card book">
@@ -53,20 +53,50 @@
         <div class="legend-list" id="legendOrder"></div>
       </div>
       <div class="pair">
-        <div><div class="k">전망 기대수익</div><div class="v" id="orderRet">—</div></div>
-        <div><div class="k">예상 변동성</div><div class="v" id="orderVol">—</div></div>
+        <div><div class="k">펀딩 뺀 기대수익</div><div class="v" id="orderRet">—</div><div class="s" id="orderRetSub"></div></div>
+        <div><div class="k">예상 변동성</div><div class="v" id="orderVol">—</div><div class="s" id="orderVolSub"></div></div>
       </div>
     </article>
   </section>
 
   <section class="card">
     <div class="card-head">
-      <h2>비중이 줄어드는 과정</h2>
+      <h2>실계좌</h2>
+      <div class="head-actions">
+        <span class="muted" id="liveAsOf"></span>
+        <button type="button" class="btn-ghost" data-detail="liveDetail" aria-expanded="false">세부내역</button>
+      </div>
+    </div>
+    <div class="live-grid">
+      <div class="statgrid" id="liveStats"></div>
+      <div class="chart-box mid"><canvas id="liveBars"></canvas></div>
+    </div>
+    <div class="legend" id="liveLegend"></div>
+    <p class="note" id="liveNote"></p>
+    <div id="liveDetail" class="detail" hidden>
+      <div class="table-wrap"><table class="tbl" id="liveTbl"></table></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>비중이 정해지는 과정</h2>
       <button type="button" class="btn-ghost" data-detail="allocDetail" aria-expanded="false">세부내역</button>
     </div>
-    <p class="note">같은 종목이 위험균등 → 구성 → 주문으로 작아집니다. 막대 위에 마우스를 올리면 비중이 나옵니다.</p>
-    <div class="chart-box mid"><canvas id="mixBars"></canvas></div>
-    <div class="legend" id="mixLegend"></div>
+    <p class="note">① 최근 36개월 위험균등 → ② 전망·펀딩 배수로 가감 → ③ 합 100%로 다시 나눈 구성 → ④ 변동성 10% 한도 뒤 주문. 막대에 마우스를 올리면 값이 나옵니다.</p>
+    <div class="chart-grid">
+      <div>
+        <h3>비중</h3>
+        <div class="chart-box mid"><canvas id="mixBars"></canvas></div>
+        <div class="legend" id="mixLegend"></div>
+      </div>
+      <div>
+        <h3>가감 <span class="muted">0 = 위험균등 그대로</span></h3>
+        <div class="chart-box mid"><canvas id="multBars"></canvas></div>
+        <div class="legend" id="multLegend"></div>
+      </div>
+    </div>
+    <p class="note" id="hedgeNote"></p>
     <div id="allocDetail" class="detail" hidden>
       <div class="table-wrap"><table class="tbl" id="riskTbl"></table></div>
     </div>
@@ -74,13 +104,14 @@
 
   <section class="card">
     <div class="card-head">
-      <h2>같은 비중을 과거에 두면</h2>
+      <h2>규칙 검증</h2>
       <div class="head-actions">
         <span class="muted" id="factAsOf"></span>
         <button type="button" class="btn-ghost" data-detail="factDetail" aria-expanded="false">세부내역</button>
       </div>
     </div>
-    <h3>모의 성과 <span class="muted">100 = 시작 · 마우스를 올리면 그 달의 수익</span></h3>
+    <p class="note">매달 그 시점까지의 36개월만 보고 비중을 다시 정했다면 어땠는지입니다. 오늘 비중을 과거에 그대로 둔 값이 아닙니다.</p>
+    <h3>누적 성과 <span class="muted">로그 눈금 · 1 = 시작 · 마우스를 올리면 그 달의 값</span></h3>
     <div class="chart-box tall"><canvas id="wealth"></canvas></div>
     <div class="legend" id="wealthLegend"></div>
     <div class="chart-grid">
@@ -97,12 +128,12 @@
     </div>
     <div class="chart-grid">
       <div>
-        <h3>기대수익 · 전망과 모의</h3>
+        <h3>기대수익 · 전망과 검증</h3>
         <div class="chart-box mid"><canvas id="expect"></canvas></div>
         <div class="legend" id="expectLegend"></div>
       </div>
       <div>
-        <h3>변동성 · 예상과 모의</h3>
+        <h3>변동성 · 예상과 검증</h3>
         <div class="chart-box mid"><canvas id="volChart"></canvas></div>
         <div class="legend" id="volLegend"></div>
       </div>
@@ -127,7 +158,7 @@
     </div>
     <div class="chart-grid">
       <div>
-        <h3>2016년 이후 수익</h3>
+        <h3>최근 36개월 수익</h3>
         <div class="chart-box mid"><canvas id="retBars"></canvas></div>
       </div>
       <div>
