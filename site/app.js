@@ -570,14 +570,14 @@
     host.innerHTML = "";
     var codes = (risk && risk.codes) || ORDER;
     var corr = (risk && risk.corr) || [];
-    host.style.gridTemplateColumns = "52px repeat(" + codes.length + ", 1fr)";
+    host.style.gridTemplateColumns = "40px repeat(" + codes.length + ", 1fr)";
     host.appendChild(el("div", "lab", ""));
     codes.forEach(function (code) { host.appendChild(el("div", "lab", code)); });
     codes.forEach(function (code, i) {
       host.appendChild(el("div", "lab", code));
       (corr[i] || []).forEach(function (value, j) {
-        var cell = el("div", "cell");
         var corrV = Number(value);
+        var cell = el("div", "cell", i === j ? "" : (isFinite(corrV) ? corrV.toFixed(2) : ""));
         var mag = Math.max(0, Math.min(1, Math.abs(corrV)));
         cell.style.background = corrV >= 0
           ? "rgba(47,207,145," + (0.14 + 0.76 * mag) + ")"
@@ -681,6 +681,70 @@
         "TMF를 담은 달 " + pct(sheet.hedge_share, 0, false) + " (평균 비중 " + pct(sheet.tmf_avg, 1, false) + "). " +
         "펀딩 차감선은 오늘 펀딩을 전 기간에 적용한 값입니다. 사이트 전망 가감은 과거 기록이 없어 빠졌고, 바스켓에는 생존편향이 있으며, 실제 운용 실적이 아닙니다.";
     }
+  }
+
+  function move(value) {
+    var p = Math.round((value - 1) * 100);
+    if (Math.abs(p) < 3) return null;
+    return p > 0 ? p + "% 늘렸습니다" : Math.abs(p) + "% 줄였습니다";
+  }
+
+  function plainNotes(card, risk) {
+    var out = [];
+    function say(text, verdict) { out.push({ text: text, verdict: !!verdict }); }
+    function dir(v) {
+      if (v == null || !isFinite(v)) return "—";
+      return (v >= 0 ? "+" : "") + (v * 100).toFixed(1) + "%";
+    }
+    say("사이트 전망: 6개월 뒤 " + dir(card.exp6) + ", 1년 뒤 " + dir(card.exp12) + ".");
+
+    if (card.stale) {
+      say("분석이 3일 넘게 갱신되지 않아 이번에는 담지 않습니다.", true);
+      return out;
+    }
+    var tiltMove = move(card.tilt || 1);
+    if ((card.skill || 0) <= 0) {
+      say("이 사이트의 과거 예측은 실제 결과와 잘 맞지 않았습니다. 그래서 전망은 비중을 " +
+        (tiltMove ? "조금만 움직였습니다(" + tiltMove + ")." : "거의 바꾸지 않았습니다."));
+    } else {
+      say("과거 예측이 어느 정도는 맞았지만 빗나간 폭도 커서 전망을 일부만 반영했습니다" +
+        (tiltMove ? " → 비중을 " + tiltMove + "." : "."));
+    }
+    if ((card.n_evaluated || 0) < 20) {
+      say("실제로 채점된 예측이 " + (card.n_evaluated || 0) + "건뿐이라, 기록이 쌓일 때까지 조심스럽게 반영합니다.");
+    }
+    if (card.prob_dd50_6 != null && card.prob_dd50_6 >= 0.08) {
+      say("6개월 안에 반토막 날 확률이 " + pct(card.prob_dd50_6, 0, false) + "로 높아 기대수익을 절반으로 낮췄습니다.");
+    }
+
+    var fund = card.funding_ann || 0;
+    var carryMove = move(card.carry || 1);
+    if (fund > 0.005) {
+      say("선물을 들고 있는 비용(펀딩)이 연 " + pct(fund, 1, false) + "라 " + (carryMove ? "비중을 " + carryMove + "." : "비중을 조금 줄였습니다."));
+    } else if (fund < -0.005) {
+      say("지금은 들고 있으면 오히려 펀딩을 받는 쪽(연 " + pct(-fund, 1, false) + ")이라 " + (carryMove ? "비중을 " + carryMove + "." : "비중을 조금 늘렸습니다."));
+    } else if ((card.funding_raw || 0) < -0.005) {
+      say("지금은 펀딩을 받는 쪽이지만 상장한 지 얼마 안 돼 기록이 짧아 수익으로 치지 않았습니다.");
+    } else {
+      say("펀딩 비용은 거의 없습니다.");
+    }
+
+    var vol = card.vol || 0;
+    var size = vol >= 0.5 ? "매우 큰 편" : vol >= 0.35 ? "큰 편" : "보통";
+    if (card.code === "TMF" && !risk.hedge_on) {
+      say("TMF는 원래 주식이 빠질 때 오르는 '보험' 역할인데, 최근 3년은 주식과 같이 움직였습니다(상관 " +
+        (risk.hedge_corr == null ? "—" : Number(risk.hedge_corr).toFixed(2)) + "). 보험 역할을 못 해서 이번에는 담지 않습니다.", true);
+      return out;
+    }
+    say("가격 흔들림이 연 " + pct(vol, 0, false) + "로 " + size + "입니다. 네 상품이 위험을 똑같이 나눠 지도록 맞추면 " +
+      pct(card.base_weight, 0, false) + "에서 출발합니다.");
+    if (Math.abs(card.weight || 0) >= 0.005) {
+      say("결론: 네 상품 안에서 " + pct(card.mix_weight, 0, false) + ", 실제 계좌에는 " + pct(card.weight, 1, false) +
+        "를 담습니다. 나머지는 전체 변동성을 연 10%로 맞추려고 현금으로 둡니다.", true);
+    } else {
+      say("결론: 이번에는 담지 않습니다.", true);
+    }
+    return out;
   }
 
   function usd(value, digits, signed) {
@@ -948,11 +1012,12 @@
       box.appendChild(axisBar("12개월", card.exp12, fScale));
       box.appendChild(axisBar("펀딩", -(card.funding_ann || 0), fScale));
       box.appendChild(axisBar("주문", card.weight, wScale));
-      var why = el("ul", "why");
-      (card.notes || []).forEach(function (note) { why.appendChild(el("li", null, note)); });
-      if (card.blocked) why.appendChild(el("li", null, card.blocked));
-      box.appendChild(why);
-      var btn = el("button", "btn-ghost", "세부내역");
+      var plain = el("ul", "plain");
+      plainNotes(card, data.risk || {}).forEach(function (item) {
+        plain.appendChild(el("li", item.verdict ? "verdict" : null, item.text));
+      });
+      box.appendChild(plain);
+      var btn = el("button", "btn-ghost", "자세한 근거");
       btn.type = "button";
       btn.setAttribute("data-detail", "d-" + card.code);
       btn.setAttribute("aria-expanded", "false");
@@ -984,7 +1049,13 @@
         cell.appendChild(el("div", "v", pair[1]));
         metrics.appendChild(cell);
       });
+      panel.appendChild(el("h4", null, "숫자"));
       panel.appendChild(metrics);
+      panel.appendChild(el("h4", null, "규칙이 적용된 순서 (원문)"));
+      var why = el("ul", "why");
+      (card.notes || []).forEach(function (note) { why.appendChild(el("li", null, note)); });
+      if (card.blocked) why.appendChild(el("li", null, card.blocked));
+      panel.appendChild(why);
       box.appendChild(panel);
       cards.appendChild(box);
     });

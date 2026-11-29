@@ -177,7 +177,7 @@
         <button type="button" class="btn-ghost" data-detail="corrDetail" aria-expanded="false">세부내역</button>
       </div>
     </div>
-    <div class="chart-grid">
+    <div class="chart-grid3">
       <div>
         <h3>최근 36개월 수익</h3>
         <div class="chart-box mid"><canvas id="retBars"></canvas></div>
@@ -186,10 +186,12 @@
         <h3>사용 변동성</h3>
         <div class="chart-box mid"><canvas id="sleeveVol"></canvas></div>
       </div>
+      <div>
+        <h3>상관</h3>
+        <div id="heat" class="heat small"></div>
+      </div>
     </div>
-    <h3>상관</h3>
-    <div id="heat" class="heat"></div>
-    <p class="note">색이 진할수록 상관이 큽니다. 칸 위에 마우스를 올리면 상관계수가 나옵니다.</p>
+    <p class="note">수익이 클수록, 변동성이 작을수록 좋습니다. 상관은 초록이 진할수록 같이 움직이고(분산 효과 작음), 빨강은 반대로 움직입니다. 칸에 마우스를 올리면 값이 나옵니다.</p>
     <div id="corrDetail" class="detail" hidden>
       <div class="table-wrap"><table class="tbl" id="corrTbl"></table></div>
     </div>
