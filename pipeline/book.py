@@ -610,11 +610,29 @@ def build_factsheet(sample, mix, order, mu_raw, mu_shrunk, ex_ante_mix, ex_ante_
         full[key] = None
         full[key + "_ann"] = hist.get("cagr")
     periods.append(full)
+    path = None
+    if series.get("mix") and ends:
+        start = (sample or {}).get("start")
+
+        def wealth(values):
+            level = 1.0
+            out = [1.0]
+            for value in values:
+                level *= 1.0 + value
+                out.append(round(level, 4))
+            return out
+
+        months = ([start] if start else []) + list(ends)
+        mix_path = wealth(series["mix"])
+        order_path = wealth(series.get("order") or [])
+        if len(months) == len(mix_path) == len(order_path):
+            path = {"months": months, "mix": mix_path, "order": order_path}
     return {
         "rf": 0.0,
         "benchmark": "DRAM·ARTY·XBI 동일가중",
         "books": books,
         "periods": periods,
+        "path": path,
         "sample_start": (sample or {}).get("start"),
         "sample_end": (sample or {}).get("end"),
         "n_months": (sample or {}).get("n_months") or 0,

@@ -77,8 +77,27 @@ h3 { font-size: 15px; margin: 0; }
 .metrics .v { font-weight: 650; font-variant-numeric: tabular-nums; }
 .why { margin: 8px 0 0; padding-left: 18px; color: var(--ink2); font-size: 13px; }
 .why li { margin: 4px 0; }
-.chart-box { height: 240px; margin-bottom: 8px; }
+.chart-box { height: 220px; margin-bottom: 4px; }
+.chart-box.tall { height: 280px; }
+.chart-box.mid { height: 200px; }
 .chart-box canvas { width: 100%; height: 100%; display: block; }
+.chart-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 8px; }
+.head-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.legend, .legend-list { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 4px 0 2px; }
+.legend .lg, .legend-list .lg { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink2); }
+.swatch { width: 9px; height: 9px; border-radius: 2px; display: inline-block; flex: none; }
+.alloc { display: flex; gap: 16px; align-items: center; min-height: 168px; }
+.donut { width: 148px; height: 148px; border-radius: 50%; position: relative; flex: none; background: var(--line); }
+.donut::after { content: ""; position: absolute; inset: 34px; background: var(--card); border-radius: 50%; }
+.legend-list { flex-direction: column; gap: 6px; }
+.heat { display: grid; gap: 4px; margin-top: 8px; }
+.heat .cell { height: 36px; border-radius: 8px; }
+.heat .lab { font-size: 12px; color: var(--muted); align-self: center; }
+.detail { margin-top: 14px; }
+.detail[hidden] { display: none; }
+.track.slim { height: 16px; }
+.row.slim-row { grid-template-columns: 52px 1fr; margin: 6px 0; }
+.sleeve .btn-ghost { margin-top: 8px; }
 .table-wrap { overflow-x: auto; }
 .tbl { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 13px; }
 .tbl th { text-align: right; font-weight: 600; font-size: 11.5px; color: var(--muted); padding: 7px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
@@ -94,7 +113,7 @@ h3 { font-size: 15px; margin: 0; }
 .statgrid .k { font-size: 11px; color: var(--muted); }
 .statgrid .v { font-weight: 700; font-variant-numeric: tabular-nums; }
 @media (max-width: 800px) {
-  .hero, .cards, .split2 { grid-template-columns: 1fr; }
+  .hero, .cards, .split2, .chart-grid { grid-template-columns: 1fr; }
   main { padding: 16px 14px 36px; }
   h1 { font-size: 22px; }
   .top { padding: 10px 14px; }

@@ -16,6 +16,7 @@ from pipeline.book import (  # noqa: E402
     annual_mu,
     apply_mark,
     build_book,
+    build_factsheet,
     equal_risk_weights,
     new_ledger,
     path_stats,
@@ -263,6 +264,30 @@ class BookTests(unittest.TestCase):
         self.assertEqual(risk_grade(0.30)["grade"], "1등급")
         self.assertEqual(risk_grade(0.10)["grade"], "3등급")
         self.assertEqual(risk_grade(0.02)["grade"], "5등급")
+
+    def test_factsheet_path_compounds_monthly_returns(self):
+        simple = {code: [0.10, -0.10] for code in SLEEVE_ORDER}
+        simple["TMF"] = [0.0, 0.0]
+        flat = {code: 0.0 for code in SLEEVE_ORDER}
+        sheet = build_factsheet(
+            {
+                "start": "2020-01",
+                "end": "2020-03",
+                "n_months": 2,
+                "ends": ["2020-02", "2020-03"],
+                "simple": simple,
+            },
+            {"DRAM": 1.0, "ARTY": 0.0, "XBI": 0.0, "TMF": 0.0},
+            flat,
+            flat,
+            flat,
+            0.20,
+            0.0,
+        )
+        self.assertEqual(sheet["path"]["months"], ["2020-01", "2020-02", "2020-03"])
+        self.assertAlmostEqual(sheet["path"]["mix"][1], 1.1, places=4)
+        self.assertAlmostEqual(sheet["path"]["mix"][2], 0.99, places=4)
+        self.assertEqual(sheet["path"]["order"], [1.0, 1.0, 1.0])
 
     def test_order_cap_stays_small_until_live(self):
         self.assertEqual(order_cap(10000, False, ""), 500)

@@ -31,34 +31,86 @@
 
   <section class="card">
     <div class="card-head">
-      <h2>주요 지표</h2>
-      <span class="muted" id="factAsOf"></span>
+      <h2>성과</h2>
+      <div class="head-actions">
+        <span class="muted" id="factAsOf"></span>
+        <button type="button" class="btn-ghost" data-detail="factDetail" aria-expanded="false">세부내역</button>
+      </div>
     </div>
-    <div class="split2" id="factBooks"></div>
-    <h3>모의 기간 수익률</h3>
-    <div class="table-wrap"><table class="tbl" id="factPerf"></table></div>
-    <h3>위험 지표</h3>
-    <div class="table-wrap"><table class="tbl" id="factRisk"></table></div>
+    <h3>모의 성과 <span class="muted">100 = 시작</span></h3>
+    <div class="chart-box tall"><canvas id="wealth"></canvas></div>
+    <div class="legend" id="wealthLegend"></div>
+    <div class="chart-grid">
+      <div>
+        <h3>최근 누적</h3>
+        <div class="chart-box mid"><canvas id="recent"></canvas></div>
+      </div>
+      <div>
+        <h3>장기 연환산</h3>
+        <div class="chart-box mid"><canvas id="longrun"></canvas></div>
+      </div>
+    </div>
+    <div class="legend" id="periodLegend"></div>
+    <div class="chart-grid">
+      <div>
+        <h3>기대수익</h3>
+        <div class="chart-box mid"><canvas id="expect"></canvas></div>
+      </div>
+      <div>
+        <h3>변동성</h3>
+        <div class="chart-box mid"><canvas id="volChart"></canvas></div>
+      </div>
+    </div>
+    <div class="legend" id="expectLegend"></div>
     <p class="note" id="factNote"></p>
+    <div id="factDetail" class="detail" hidden>
+      <div class="split2" id="factBooks"></div>
+      <h3>기간 수익률</h3>
+      <div class="table-wrap"><table class="tbl" id="factPerf"></table></div>
+      <h3>위험 지표</h3>
+      <div class="table-wrap"><table class="tbl" id="factRisk"></table></div>
+    </div>
   </section>
 
   <section class="card">
     <div class="card-head">
-      <h2>오늘 비중</h2>
-      <span class="muted">실선 = 주문 목표 · 흐린 막대 = 점예측을 그대로 믿었을 때(주문 안 함)</span>
+      <h2>구성</h2>
+      <div class="head-actions">
+        <span class="muted" id="riskNote"></span>
+        <button type="button" class="btn-ghost" data-detail="allocDetail" aria-expanded="false">세부내역</button>
+      </div>
     </div>
-    <div id="weights"></div>
-    <p class="note">막대는 변동성 한도를 적용한 주문 비중입니다. 구성 자체는 아래 표의 위험균등·분석 가감입니다.</p>
-  </section>
-
-  <section class="card">
-    <div class="card-head">
-      <h2>수익 · 변동성 · 상관</h2>
-      <span class="muted" id="riskNote"></span>
+    <div class="chart-grid alloc-grid">
+      <div>
+        <h3>주문 장부</h3>
+        <div class="alloc">
+          <div class="donut" id="donut" role="img" aria-label="주문 장부 비중"></div>
+          <div class="legend-list" id="donutLegend"></div>
+        </div>
+      </div>
+      <div>
+        <h3>위험균등에서 주문까지</h3>
+        <div class="chart-box mid"><canvas id="mixBars"></canvas></div>
+        <div class="legend" id="mixLegend"></div>
+      </div>
     </div>
-    <div class="table-wrap"><table class="tbl" id="riskTbl"></table></div>
-    <div class="table-wrap"><table class="tbl" id="corrTbl"></table></div>
-    <p class="note">월간 재구성 바스켓 기준입니다. ETF 상장 전 구간이 들어 있고, 생존편향이 있습니다. 위험균등은 이 상관과 변동성만 사용합니다.</p>
+    <div class="chart-grid">
+      <div>
+        <h3>2016년 이후 수익</h3>
+        <div class="chart-box mid"><canvas id="retBars"></canvas></div>
+      </div>
+      <div>
+        <h3>사용 변동성</h3>
+        <div class="chart-box mid"><canvas id="sleeveVol"></canvas></div>
+      </div>
+    </div>
+    <h3>상관</h3>
+    <div id="heat" class="heat"></div>
+    <p class="note">색이 진할수록 상관이 큽니다. 초록은 같이 움직이고, 빨강은 반대로 움직입니다. 월간 바스켓이라 상장 전 구간과 생존편향이 있습니다.</p>
+    <div id="allocDetail" class="detail" hidden>
+      <div class="table-wrap"><table class="tbl" id="riskTbl"></table></div>
+      <div class="table-wrap"><table class="tbl" id="corrTbl"></table></div>
+    </div>
   </section>
 
   <section>
@@ -69,11 +121,14 @@
   <section class="card">
     <div class="card-head">
       <h2>종이 장부</h2>
-      <span class="muted" id="eqNote"></span>
+      <div class="head-actions">
+        <span class="muted" id="eqNote"></span>
+        <button type="button" class="btn-ghost" data-detail="daysDetail" aria-expanded="false">세부내역</button>
+      </div>
     </div>
     <div class="chart-box"><canvas id="eq"></canvas></div>
-    <div class="table-wrap">
-      <table class="tbl" id="days"></table>
+    <div id="daysDetail" class="detail" hidden>
+      <div class="table-wrap"><table class="tbl" id="days"></table></div>
     </div>
   </section>
 
