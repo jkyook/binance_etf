@@ -960,8 +960,7 @@
         row.fee == null ? "—" : usd(row.fee, 4) + " USDT"
       ];
     }));
-    note.textContent = "지금 " + usd(p.gross_usdt, 2) + " USDT 투자 중 · 손익 " +
-      usd(p.net_usdt, 2, true) + " USDT.";
+    note.textContent = "";
   }
 
   var LIVE_ACTION = { order: "주문", skip: "건너뜀", halt: "멈춤", none: "—" };
