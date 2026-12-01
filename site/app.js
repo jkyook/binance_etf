@@ -713,10 +713,6 @@
     }
   }
 
-  function proxyNote(sheet) {
-    return "";
-  }
-
   function move(value) {
     var p = Math.round((value - 1) * 100);
     if (Math.abs(p) < 3) return null;
