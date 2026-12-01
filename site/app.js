@@ -896,6 +896,7 @@
     var note = document.getElementById("bookNote");
     if (!book || !book.pnl) {
       note.textContent = "실계좌 기록이 아직 없습니다.";
+      renderPerf(book);
       return;
     }
     document.getElementById("bookAsOf").textContent = book.asof || "";
@@ -914,18 +915,16 @@
     var m = book.metrics || {};
     var nd = m.n_days || 0;
     function later(v, need, fmt) { return v == null ? "아직 (" + nd + "/" + need + "일)" : fmt(v); }
+    function n2(v) { return v == null ? "—" : Number(v).toFixed(2); }
     if (metricsHost) {
       [
         ["시작", book.start || "—"],
-        ["운용 일수", nd + "일"],
         ["평가액", usd(p.value_usdt, 2) + " USDT"],
         ["평가손익", moneyLine(p.unrealized_usdt, p.unrealized)],
         ["실현손익", moneyLine(p.realized_usdt, p.realized)],
-        ["비용", moneyLine(p.fee_usdt == null ? null : -Math.abs(p.fee_usdt), p.fee)],
-        ["체결", (p.n_fills || 0) + "건 · " + usd(p.turnover_usdt, 0) + " USDT"],
-        ["최악 손실", pct(m.maxdd, 2)],
-        ["연환산", later(m.cagr, 30, function (v) { return pct(v, 1); })],
-        ["흔들림", later(m.vol, 20, function (v) { return pct(v, 1, false); })]
+        ["보유비용", moneyLine(p.funding_usdt, p.funding)],
+        ["수수료", moneyLine(p.fee_usdt == null ? null : -Math.abs(p.fee_usdt), p.fee)],
+        ["체결", (p.n_fills || 0) + "건 · " + usd(p.turnover_usdt, 0) + " USDT"]
       ].forEach(function (item) {
         var cell = el("div");
         cell.appendChild(el("div", "k", item[0]));
@@ -933,6 +932,7 @@
         metricsHost.appendChild(cell);
       });
     }
+    renderPerf(book);
     var held = (book.positions || []).filter(function (row) { return row.held; });
     var sumNotional = 0, sumWeight = 0, sumUpnl = 0, hasUpnl = false;
     held.forEach(function (row) {
@@ -969,6 +969,53 @@
       ];
     }));
     note.textContent = "";
+  }
+
+  function renderPerf(book) {
+    var kpis = document.getElementById("perfKpis");
+    var stats = document.getElementById("perfStats");
+    var note = document.getElementById("perfNote");
+    var asof = document.getElementById("perfAsOf");
+    if (!kpis || !stats) return;
+    kpis.innerHTML = "";
+    stats.innerHTML = "";
+    if (!book || !book.pnl) {
+      if (asof) asof.textContent = "";
+      if (note) note.textContent = "실계좌 기록이 쌓이면 성과 지표가 표시됩니다.";
+      return;
+    }
+    var m = book.metrics || {};
+    var p = book.pnl || {};
+    var nd = m.n_days || 0;
+    function later(v, need, fmt) { return v == null ? "아직 (" + nd + "/" + need + "일)" : fmt(v); }
+    function n2(v) { return v == null ? "—" : Number(v).toFixed(2); }
+    if (asof) asof.textContent = (nd ? nd + "일 집계" : "") + (m.start ? " · " + m.start + "~" : "");
+    [
+      ["누적 수익", pctFine(m.cum != null ? m.cum : p.ret_base), usd(p.net_usdt, 2, true) + " USDT", signCls(m.cum != null ? m.cum : p.ret_base)],
+      ["최악 손실", pct(m.maxdd, 2), "고점 대비", signCls(m.maxdd)],
+      ["샤프", later(m.sharpe, 20, n2), "연환산 · 무위험 0%", ""],
+      ["연환산 수익", later(m.cagr, 30, function (v) { return pct(v, 1); }), "일별 평가 기준", ""]
+    ].forEach(function (item) { kpis.appendChild(kpi(item[0], item[1], item[2], item[3])); });
+    [
+      ["운용 일수", nd + "일"],
+      ["흔들림(연)", later(m.vol, 20, function (v) { return pct(v, 1, false); })],
+      ["소르티노", later(m.sortino, 20, n2)],
+      ["승률", m.win_rate == null ? "—" : pct(m.win_rate, 0, false)],
+      ["최고 일", m.best == null ? "—" : pctFine(m.best)],
+      ["최저 일", m.worst == null ? "—" : pctFine(m.worst)],
+      ["보유비용", p.funding_usdt == null ? "—" : usd(p.funding_usdt, 4, true) + " USDT"],
+      ["수수료", p.fee_usdt == null ? "—" : usd(-Math.abs(p.fee_usdt), 4, true) + " USDT"]
+    ].forEach(function (item) {
+      var cell = el("div");
+      cell.appendChild(el("div", "k", item[0]));
+      cell.appendChild(el("div", "v", item[1]));
+      stats.appendChild(cell);
+    });
+    if (note) {
+      note.textContent = nd < 20
+        ? "샤프·흔들림·소르티노는 20일, 연환산은 30일 기록이 쌓인 뒤 표시합니다. 지금은 " + nd + "일입니다."
+        : "일별 마지막 평가로 계산합니다. 샤프·소르티노는 무위험 이자 0% 기준입니다.";
+    }
   }
 
   var LIVE_ACTION = { order: "주문", skip: "건너뜀", halt: "멈춤", none: "—" };
