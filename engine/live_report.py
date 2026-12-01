@@ -293,7 +293,7 @@ def public_view(report: Dict[str, Any]) -> Dict[str, Any]:
         v = _f(value)
         return round(v, 4) if v is not None else None
 
-    return {
+    view = {
         "asof": report.get("asof"),
         "start": report.get("start"),
         "base": money(base),
@@ -378,6 +378,18 @@ def public_view(report: Dict[str, Any]) -> Dict[str, Any]:
             for row in report.get("history") or []
         ],
     }
+    try:
+        from engine.peers import build_peers
+
+        view["peers"] = build_peers(
+            str(view.get("start") or ""),
+            base,
+            list(view.get("history") or []),
+        )
+    except Exception as exc:  # 네트워크 실패 시에도 실계좌는 공개
+        print("peer 비교 생략:", repr(exc)[:160])
+        view["peers"] = report.get("peers") or []
+    return view
 
 
 def publish(report: Dict[str, Any]) -> None:

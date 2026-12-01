@@ -809,20 +809,38 @@
     var ctx = view.ctx;
     var colors = palette();
     var hist = (book && book.history) || [];
+    var peers = (book && book.peers) || [];
     if (hist.length < 2) {
       ctx.fillStyle = colors.muted;
       ctx.font = "13px sans-serif";
       ctx.fillText("기록이 두 점 이상 쌓이면 평가금액 곡선이 그려집니다.", 12, 28);
       canvas.__hit = null;
+      legend("bookLegend", []);
       return;
     }
     var useMoney = hist.some(function (row) { return row.value_usdt != null; });
     var values = hist.map(function (row) {
       return useMoney ? Number(row.value_usdt) : (Number(row.ret) || 0);
     });
+    var peerSeries = peers.map(function (peer) {
+      var ph = peer.history || [];
+      return {
+        code: peer.code,
+        name: peer.name || peer.code,
+        color: peer.color || colors.muted,
+        values: hist.map(function (_, i) {
+          var row = ph[i] || {};
+          return useMoney ? Number(row.value_usdt) : (Number(row.ret) || 0);
+        })
+      };
+    });
     var zero = useMoney ? Number(book.base) || values[0] || 0 : 0;
-    var min = Math.min.apply(null, values.concat([zero]));
-    var max = Math.max.apply(null, values.concat([zero]));
+    var allVals = values.slice();
+    peerSeries.forEach(function (series) {
+      series.values.forEach(function (v) { if (isFinite(v)) allVals.push(v); });
+    });
+    var min = Math.min.apply(null, allVals.concat([zero]));
+    var max = Math.max.apply(null, allVals.concat([zero]));
     if (max - min < (useMoney ? 0.05 : 0.001)) {
       var pad = useMoney ? 0.25 : 0.0005;
       min -= pad; max += pad;
@@ -842,9 +860,22 @@
     ctx.font = "11px sans-serif";
     ctx.fillText(axisLabel(max), 2, yOf(max) + 4);
     ctx.fillText(axisLabel(min), 2, yOf(min));
+    peerSeries.forEach(function (series) {
+      ctx.beginPath();
+      ctx.strokeStyle = series.color;
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([4, 3]);
+      series.values.forEach(function (v, i) {
+        if (!isFinite(v)) return;
+        if (i === 0) ctx.moveTo(xOf(i), yOf(v));
+        else ctx.lineTo(xOf(i), yOf(v));
+      });
+      ctx.stroke();
+      ctx.setLineDash([]);
+    });
     ctx.beginPath();
     ctx.strokeStyle = values[values.length - 1] >= zero ? colors.up : cssVar("--down", "#d64545");
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2.2;
     values.forEach(function (v, i) { if (i === 0) ctx.moveTo(xOf(i), yOf(v)); else ctx.lineTo(xOf(i), yOf(v)); });
     ctx.stroke();
     // 시작점 마커 + 「운용개시」
@@ -872,15 +903,29 @@
     ctx.textAlign = "right";
     ctx.fillText(hist[hist.length - 1].t, view.w - padR, view.h - 6);
     ctx.textAlign = "left";
+    legend("bookLegend", [{ name: "dream-etf", color: values[values.length - 1] >= zero ? colors.up : cssVar("--down", "#d64545") }].concat(
+      peerSeries.map(function (series) { return { name: series.code, color: series.color }; })
+    ));
     canvas.__hit = {
       kind: "line", padL: padL, padR: padR, padT: padT, padB: padB, n: values.length,
       tip: function (i) {
         var when = (i === 0 ? "운용개시 · " : "") + hist[i].t;
+        var lines = [when];
         if (useMoney) {
-          return when + "\n평가  " + usd(values[i], 2) + " USDT\n누적손익  " +
-            usd(hist[i].net_usdt != null ? hist[i].net_usdt : (values[i] - zero), 2, true) + " USDT";
+          lines.push("dream-etf  " + usd(values[i], 2) + " USDT (" + pctFine(hist[i].ret) + ")");
+          peerSeries.forEach(function (series) {
+            var v = series.values[i];
+            if (!isFinite(v)) return;
+            lines.push(series.code + "  " + usd(v, 2) + " USDT");
+          });
+        } else {
+          lines.push("dream-etf  " + pctFine(values[i]));
+          peerSeries.forEach(function (series) {
+            var v = series.values[i];
+            if (isFinite(v)) lines.push(series.code + "  " + pctFine(v));
+          });
         }
-        return when + "\n누적 수익률  " + pctFine(values[i]);
+        return lines.join("\n");
       }
     };
     canvas.__paint = function (i) { drawBookChart(book, i); };
@@ -897,6 +942,7 @@
     if (!book || !book.pnl) {
       note.textContent = "실계좌 기록이 아직 없습니다.";
       renderPerf(book);
+      renderPeers(book);
       return;
     }
     document.getElementById("bookAsOf").textContent = book.asof || "";
@@ -965,6 +1011,42 @@
       ];
     }));
     note.textContent = "";
+    renderPeers(book);
+  }
+
+  function renderPeers(book) {
+    var note = document.getElementById("peerNote");
+    if (!book || !book.pnl) {
+      fillTable("peerTbl", ["비교"], []);
+      if (note) note.textContent = "";
+      return;
+    }
+    var peers = book.peers || [];
+    var liveRet = book.pnl.ret_base;
+    var liveNet = book.pnl.net_usdt;
+    var rows = [[
+      "dream-etf",
+      "실계좌",
+      pctFine(liveRet),
+      liveNet == null ? "—" : usd(liveNet, 2, true) + " USDT",
+      "—"
+    ]].concat(peers.map(function (peer) {
+      var gap = (peer.ret == null || liveRet == null) ? null : (liveRet - peer.ret);
+      return [
+        peer.code,
+        peer.name || peer.code,
+        pctFine(peer.ret),
+        peer.net_usdt == null ? "—" : usd(peer.net_usdt, 2, true) + " USDT",
+        gap == null ? "—" : pctFine(gap)
+      ];
+    }));
+    fillTable("peerTbl", ["코드", "상품", "누적 수익", "손익(같은 기준)", "dream 대비"], rows);
+    if (note) {
+      note.textContent = peers.length
+        ? "운용개시(" + (book.start || "—") + ") 종가를 같은 기준금액으로 맞춰 비교합니다. " +
+          peers.map(function (p) { return p.code + ": " + (p.note || ""); }).join(" · ")
+        : "비교 ETF 가격을 아직 불러오지 못했습니다.";
+    }
   }
 
   function renderPerf(book) {
