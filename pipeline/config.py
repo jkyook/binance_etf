@@ -62,7 +62,7 @@ CARRY_MAX = 1.20
 
 # 실계좌 크기. 비중은 max(지갑, SIZING_FLOOR_USDT)에 곱한다. 선물이라 명목이 지갑보다 커질 수 있어
 # 기준금액 × 총노출이 지갑 × 레버리지의 95%를 넘으면 기준금액만 낮춘다(성과 히스토리는 유지).
-SIZING_FLOOR_USDT = 130.0
+SIZING_FLOOR_USDT = 100.0
 LIVE_LEVERAGE = 2
 
 # 비용·체결
