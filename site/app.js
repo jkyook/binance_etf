@@ -850,21 +850,51 @@
       var pad = useMoney ? 0.25 : 0.0005;
       min -= pad; max += pad;
     }
-    var padL = useMoney ? 54 : 48, padR = 10, padT = 12, padB = 22;
+    var padL = useMoney ? 58 : 52, padR = 10, padT = 16, padB = 24;
     function xOf(i) { return padL + (view.w - padL - padR) * (i / (values.length - 1)); }
     function yOf(v) { return view.h - padB - (view.h - padT - padB) * ((v - min) / (max - min)); }
     function axisLabel(v) { return useMoney ? usd(v, 1) : pct(v, 2); }
-    ctx.strokeStyle = colors.line;
-    ctx.setLineDash([3, 3]);
-    ctx.beginPath();
-    ctx.moveTo(padL, yOf(zero));
-    ctx.lineTo(view.w - padR, yOf(zero));
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.fillStyle = colors.muted;
+    function yTicks(lo, hi, count) {
+      var n = count || 6;
+      var out = [];
+      for (var i = 0; i < n; i++) out.push(lo + (hi - lo) * (i / (n - 1)));
+      if (zero >= lo && zero <= hi) {
+        var near = out.some(function (t) { return Math.abs(t - zero) < (hi - lo) * 0.04; });
+        if (!near) out.push(zero);
+        out.sort(function (a, b) { return a - b; });
+      }
+      return out;
+    }
+    // Y축 눈금·보조선
     ctx.font = "11px sans-serif";
-    ctx.fillText(axisLabel(max), 2, yOf(max) + 4);
-    ctx.fillText(axisLabel(min), 2, yOf(min));
+    ctx.textAlign = "right";
+    yTicks(min, max, 6).forEach(function (tick) {
+      var y = yOf(tick);
+      var isZero = Math.abs(tick - zero) < 1e-9;
+      ctx.strokeStyle = colors.line;
+      ctx.globalAlpha = isZero ? 0.9 : 0.45;
+      ctx.setLineDash(isZero ? [3, 3] : [2, 4]);
+      ctx.beginPath();
+      ctx.moveTo(padL, y);
+      ctx.lineTo(view.w - padR, y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+      // 눈금 짧은 틱
+      ctx.beginPath();
+      ctx.moveTo(padL - 4, y);
+      ctx.lineTo(padL, y);
+      ctx.stroke();
+      ctx.fillStyle = colors.muted;
+      ctx.fillText(axisLabel(tick), padL - 6, y + 4);
+    });
+    ctx.textAlign = "left";
+    // Y축 본체
+    ctx.strokeStyle = colors.line;
+    ctx.beginPath();
+    ctx.moveTo(padL, padT);
+    ctx.lineTo(padL, view.h - padB);
+    ctx.stroke();
     peerSeries.forEach(function (series) {
       ctx.beginPath();
       ctx.strokeStyle = series.color;

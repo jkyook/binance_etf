@@ -163,6 +163,8 @@ canvas { cursor: crosshair; }
 .kpi-row-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .kpi-row .kpi .v { font-size: 20px; }
 .book-chart { margin-top: 12px; }
+.chart-box.mid.book-chart { height: 380px; }
+@media (max-width: 800px) { .chart-box.mid.book-chart { height: 300px; } }
 .statgrid-wide { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 12px; }
 @media (max-width: 800px) {
   .kpi-row, .kpi-row-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
