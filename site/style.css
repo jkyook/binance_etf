@@ -162,9 +162,27 @@ canvas { cursor: crosshair; }
 .kpi-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
 .kpi-row-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .kpi-row .kpi .v { font-size: 20px; }
-.book-chart { margin-top: 12px; }
+.book-chart { margin-top: 12px; position: relative; }
 .chart-box.mid.book-chart { height: 380px; }
 @media (max-width: 800px) { .chart-box.mid.book-chart { height: 300px; } }
+.book-pulse {
+  position: absolute;
+  left: 0; top: 0;
+  width: 11px; height: 11px;
+  margin: -5.5px 0 0 -5.5px;
+  border-radius: 50%;
+  background: #e11d2e;
+  border: 1.5px solid #fff;
+  box-shadow: 0 0 0 0 rgba(225, 29, 46, .55);
+  pointer-events: none;
+  z-index: 3;
+  animation: book-pulse 1.15s ease-out infinite;
+}
+@keyframes book-pulse {
+  0% { transform: scale(.9); box-shadow: 0 0 0 0 rgba(225, 29, 46, .55); opacity: 1; }
+  65% { transform: scale(1.25); box-shadow: 0 0 0 9px rgba(225, 29, 46, 0); opacity: .9; }
+  100% { transform: scale(.9); box-shadow: 0 0 0 0 rgba(225, 29, 46, 0); opacity: 1; }
+}
 .statgrid-wide { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 12px; }
 @media (max-width: 800px) {
   .kpi-row, .kpi-row-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }

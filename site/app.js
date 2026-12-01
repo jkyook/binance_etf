@@ -937,17 +937,27 @@
     }
     var labelX = view.w - padR + 6;
     var lastX = xOf(values.length - 1);
+    var dreamEndY = yOf(values[values.length - 1]);
     endLabels.forEach(function (lab) {
       var y = Math.max(padT + 8, Math.min(view.h - padB - 4, lab.y));
-      ctx.fillStyle = lab.color;
-      ctx.beginPath();
-      ctx.arc(lastX, lab.lineY, 2.6, 0, Math.PI * 2);
-      ctx.fill();
+      if (lab.name !== "DREAM-ETF") {
+        ctx.fillStyle = lab.color;
+        ctx.beginPath();
+        ctx.arc(lastX, lab.lineY, 2.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.font = (lab.bold ? "bold " : "") + "11px sans-serif";
       ctx.textAlign = "left";
       ctx.fillStyle = lab.color;
       ctx.fillText(lab.name, labelX, y + 4);
     });
+    // DREAM-ETF 끝점: 빨간 점 깜박임 (CSS)
+    var pulse = document.getElementById("bookPulse");
+    if (pulse) {
+      pulse.hidden = false;
+      pulse.style.left = lastX + "px";
+      pulse.style.top = dreamEndY + "px";
+    }
 
     function tsKey(text) {
       return String(text || "").replace("T", " ").slice(0, 16);
