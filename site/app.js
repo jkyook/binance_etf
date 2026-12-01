@@ -1088,6 +1088,21 @@
     return (live.mode === "live" ? "실계좌 주문" : "종이 장부") + (when ? " · 최근 리밸런스 " + when : "");
   }
 
+  function gradeHelp(grade, name, vol) {
+    var lines = [
+      (grade || "등급 없음") + (name ? " · " + name : ""),
+      "예상 가격 흔들림(연)으로 매긴 투자위험등급입니다.",
+      "1등급 매우 높은 위험 ≥25%",
+      "2등급 높은 위험 ≥15%",
+      "3등급 다소 높은 위험 ≥10%",
+      "4등급 보통 위험 ≥5%",
+      "5등급 낮은 위험 ≥0.5%",
+      "6등급 매우 낮은 위험 <0.5%"
+    ];
+    if (vol != null) lines.splice(2, 0, "지금 예상 흔들림 " + pct(vol, 1, false));
+    return lines.join("\n");
+  }
+
   function render(data) {
     var meta = data.meta || {};
     document.getElementById("headline").textContent = meta.headline || "비중 없음";
@@ -1112,7 +1127,20 @@
       document.getElementById(pair[0] + "Vol").textContent = pct(book.ex_ante_vol, 1, false);
       document.getElementById(pair[0] + "VolSub").textContent =
         "과거 " + pct(hist.vol, 1, false);
-      document.getElementById(pair[0] + "Grade").textContent = book.grade || "";
+      var gradeEl = document.getElementById(pair[0] + "Grade");
+      gradeEl.textContent = book.grade || "";
+      var gradeTip = gradeHelp(book.grade, book.grade_name, book.ex_ante_vol);
+      gradeEl.title = gradeTip.replace(/\n/g, " · ");
+      gradeEl.setAttribute("aria-label", gradeTip.replace(/\n/g, " "));
+      gradeEl.style.cursor = "help";
+      if (!gradeEl.__tipBound) {
+        gradeEl.__tipBound = true;
+        gradeEl.addEventListener("mousemove", function (ev) {
+          showTip(ev.clientX, ev.clientY, gradeEl.__gradeTip || "");
+        });
+        gradeEl.addEventListener("mouseleave", hideTip);
+      }
+      gradeEl.__gradeTip = gradeTip;
     });
     renderLive(data.live, meta);
     renderBook(data.live_book);
