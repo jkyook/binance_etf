@@ -29,45 +29,44 @@
   </nav>
 
   <section class="intro">
-    <div class="eyebrow">대상: DRAM · ARTY · XBI · XLE · TMF · 바이낸스 선물(실계좌)</div>
-    <h1>클로드가 매일 분석하고, 정해진 규칙이 자동으로 주문하는 ETF 선물 포트폴리오</h1>
-    <p class="lead">사람이 종목을 고르지 않습니다. 매일 아침 클로드가 다섯 ETF의 업황을 웹에서 조사해 각 분석 사이트를 갱신하고, 저녁에는 그 전망과 시장 위험을 미리 정한 규칙에 넣어 비중을 계산한 뒤 바이낸스에 주문합니다. 손익은 매시간 이 페이지에 공개됩니다. XLE(에너지)는 2026-12-01에 분산을 위해 추가했습니다.</p>
+    <div class="eyebrow">DRAM · ARTY · XBI · XLE · TMF · 바이낸스 실계좌</div>
+    <h1>매일 분석하고, 규칙대로 자동 주문하는 ETF 포트폴리오</h1>
+    <p class="lead">아침엔 클로드가 다섯 상품 업황을 갱신하고, 저녁엔 규칙이 비중을 잡아 바이낸스에 주문합니다. 손익은 매시간 공개됩니다.</p>
     <ol class="flow">
-      <li><b>06:00–08:00</b><span>클로드 분석</span><em>상품별 사이트가 업황·전망을 웹검색으로 갱신</em></li>
-      <li><b>19:30</b><span>비중 계산</span><em>최근 3년 위험을 비슷하게 나눈 뒤, 전망·보유비용으로 조정, 연 10% 흔들림 한도</em></li>
-      <li><b>19:30</b><span>자동 주문</span><em>목표와 지금 보유의 차이만 주문 · 호가가 나쁘면 건너뜀</em></li>
-      <li><b>매시 05분</b><span>성과 공개</span><em>잔고·체결·손익을 읽기 전용으로 집계</em></li>
+      <li><b>아침</b><span>분석</span><em>상품별 사이트 갱신</em></li>
+      <li><b>19:30</b><span>비중</span><em>위험 나눔 + 전망 조정</em></li>
+      <li><b>19:30</b><span>주문</span><em>차이만 주문</em></li>
+      <li><b>매시</b><span>공개</span><em>잔고·손익 집계</em></li>
     </ol>
     <p class="note" id="stanceNote"></p>
   </section>
 
   <section class="card">
     <div class="card-head">
-      <h2>실계좌 성과</h2>
+      <h2>실계좌</h2>
       <div class="head-actions">
         <span class="muted" id="bookAsOf"></span>
-        <button type="button" class="btn-ghost" data-detail="fillDetail" data-label="체결 내역" aria-expanded="false">체결 내역</button>
+        <button type="button" class="btn-ghost" data-detail="bookDetail" data-label="상세" aria-expanded="false">상세</button>
       </div>
     </div>
     <div class="kpi-row" id="bookKpis"></div>
-    <div class="live-grid">
-      <div class="statgrid" id="bookMetrics"></div>
-      <div class="chart-box mid"><canvas id="bookChart"></canvas></div>
-    </div>
-    <h3>보유 포지션</h3>
+    <div class="chart-box mid book-chart"><canvas id="bookChart"></canvas></div>
+    <h3>지금 보유</h3>
     <div class="table-wrap"><table class="tbl" id="posTbl"></table></div>
     <p class="note" id="bookNote"></p>
-    <div id="fillDetail" class="detail" hidden>
+    <div id="bookDetail" class="detail" hidden>
+      <div class="statgrid" id="bookMetrics"></div>
+      <h3>체결</h3>
       <div class="table-wrap"><table class="tbl" id="fillTbl"></table></div>
     </div>
   </section>
 
   <section class="card">
     <div class="card-head">
-      <h2>오늘 주문 조정</h2>
+      <h2>오늘 주문</h2>
       <div class="head-actions">
         <span class="muted" id="liveAsOf"></span>
-        <button type="button" class="btn-ghost" data-detail="liveDetail" aria-expanded="false">세부내역</button>
+        <button type="button" class="btn-ghost" data-detail="liveDetail" aria-expanded="false">상세</button>
       </div>
     </div>
     <div class="live-grid">
@@ -82,7 +81,7 @@
   </section>
 
   <section class="section-head">
-    <h2>목표 비중과 실제 주문</h2>
+    <h2>비중</h2>
     <p class="lead" id="headline">데이터 불러오는 중…</p>
     <p class="note" id="summary"></p>
   </section>
@@ -90,17 +89,17 @@
   <section class="compare">
     <article class="card book">
       <div class="card-head">
-        <h2>목표 비중</h2>
+        <h2>목표</h2>
         <span class="pill" id="mixGrade"></span>
       </div>
-      <p class="note">다섯 상품만으로 나눈 이상적인 비율입니다. 여기에는 현금이 없습니다.</p>
+      <p class="note">이상적인 비율 (현금 없음)</p>
       <div class="alloc">
         <div class="donut" id="donutMix" role="img" aria-label="목표 비중"></div>
         <div class="legend-list" id="legendMix"></div>
       </div>
       <div class="pair">
-        <div><div class="k">기대 수익 (전망 신뢰도·보유비용 반영)</div><div class="v" id="mixRet">—</div><div class="s" id="mixRetSub"></div></div>
-        <div><div class="k">예상 가격 흔들림(연)</div><div class="v" id="mixVol">—</div><div class="s" id="mixVolSub"></div></div>
+        <div><div class="k">예상 수익</div><div class="v" id="mixRet">—</div><div class="s" id="mixRetSub"></div></div>
+        <div><div class="k">예상 흔들림</div><div class="v" id="mixVol">—</div><div class="s" id="mixVolSub"></div></div>
       </div>
     </article>
     <article class="card book">
@@ -108,24 +107,24 @@
         <h2>실제 주문</h2>
         <span class="pill on" id="orderGrade"></span>
       </div>
-      <p class="note">목표 비중을 연 10% 흔들림에 맞게 줄인 실제 주문입니다. 줄인 만큼은 현금으로 둡니다.</p>
+      <p class="note">흔들림 한도에 맞춰 줄인 주문 (나머지는 현금)</p>
       <div class="alloc">
         <div class="donut" id="donutOrder" role="img" aria-label="실제 주문 비중"></div>
         <div class="legend-list" id="legendOrder"></div>
       </div>
       <div class="pair">
-        <div><div class="k">기대 수익 (전망 신뢰도·보유비용 반영)</div><div class="v" id="orderRet">—</div><div class="s" id="orderRetSub"></div></div>
-        <div><div class="k">예상 가격 흔들림(연)</div><div class="v" id="orderVol">—</div><div class="s" id="orderVolSub"></div></div>
+        <div><div class="k">예상 수익</div><div class="v" id="orderRet">—</div><div class="s" id="orderRetSub"></div></div>
+        <div><div class="k">예상 흔들림</div><div class="v" id="orderVol">—</div><div class="s" id="orderVolSub"></div></div>
       </div>
     </article>
   </section>
 
   <section class="card">
     <div class="card-head">
-      <h2>비중이 정해지는 과정</h2>
+      <h2>비중 계산</h2>
       <button type="button" class="btn-ghost" data-detail="allocDetail" aria-expanded="false">숫자 표</button>
     </div>
-    <p class="note">① 최근 3년 가격 흔들림을 비슷하게 나눔 → ② 사이트 전망과 보유비용으로 늘리거나 줄임 → ③ 다시 합이 100%가 되게 맞춤(목표 비중) → ④ 연 10% 흔들림 한도에 맞게 줄여 주문. 막대에 마우스를 올리면 값이 나옵니다.</p>
+    <p class="note">위험을 비슷하게 나눈 뒤 전망으로 조정하고, 연 10% 흔들림에 맞게 줄여 주문합니다.</p>
     <div class="chart-grid">
       <div>
         <h3>비중</h3>
@@ -133,7 +132,7 @@
         <div class="legend" id="mixLegend"></div>
       </div>
       <div>
-        <h3>조정폭 <span class="muted">0 = 위험 나눔 그대로</span></h3>
+        <h3>조정</h3>
         <div class="chart-box mid"><canvas id="multBars"></canvas></div>
         <div class="legend" id="multLegend"></div>
       </div>
@@ -146,27 +145,27 @@
 
   <section class="card">
     <div class="card-head">
-      <h2>상품별 수익 · 흔들림 · 같이 움직이는 정도</h2>
+      <h2>상품 비교</h2>
       <div class="head-actions">
         <span class="muted" id="riskNote"></span>
-        <button type="button" class="btn-ghost" data-detail="corrDetail" aria-expanded="false">세부내역</button>
+        <button type="button" class="btn-ghost" data-detail="corrDetail" aria-expanded="false">상세</button>
       </div>
     </div>
     <div class="chart-grid3">
       <div>
-        <h3>최근 36개월 수익</h3>
+        <h3>최근 수익</h3>
         <div class="chart-box mid"><canvas id="retBars"></canvas></div>
       </div>
       <div>
-        <h3>가격 흔들림(연)</h3>
+        <h3>흔들림</h3>
         <div class="chart-box mid"><canvas id="sleeveVol"></canvas></div>
       </div>
       <div>
-        <h3>같이 움직이는 정도</h3>
+        <h3>같이 움직임</h3>
         <div id="heat" class="heat small"></div>
       </div>
     </div>
-    <p class="note">수익은 클수록, 흔들림은 작을수록 좋습니다. 오른쪽 표는 두 상품이 얼마나 같이 움직이는지입니다. 주황이 진할수록 같이 움직여 분산 효과가 작고, 파랑이면 반대로 움직여 분산에 유리합니다.</p>
+    <p class="note">주황일수록 같이 움직이고, 파랑이면 반대로 움직입니다.</p>
     <div id="corrDetail" class="detail" hidden>
       <div class="table-wrap"><table class="tbl" id="corrTbl"></table></div>
     </div>
@@ -174,42 +173,42 @@
 
   <section>
     <div class="card-head" style="margin-bottom:4px"><h2>상품별 검토</h2></div>
-    <p class="note" style="margin:0 0 12px">각 상품을 왜 담았는지(또는 담지 않았는지)를 쉬운 말로 정리합니다. 「자세한 근거」를 누르면 숫자가 나옵니다.</p>
+    <p class="note" style="margin:0 0 12px">왜 담았는지 한 줄로. 「자세한 근거」에 숫자가 있습니다.</p>
     <div class="cards" id="cards"></div>
   </section>
 
   <section class="card">
     <div class="card-head">
-      <h2>과거에도 통했을까 (규칙 검증)</h2>
+      <h2>과거 검증</h2>
       <div class="head-actions">
         <span class="muted" id="factAsOf"></span>
-        <button type="button" class="btn-ghost" data-detail="factDetail" aria-expanded="false">세부내역</button>
+        <button type="button" class="btn-ghost" data-detail="factDetail" aria-expanded="false">상세</button>
       </div>
     </div>
-    <p class="note">매달 「그때까지 알 수 있던 최근 3년 자료만」으로 비중을 다시 정했다면 어땠는지 봅니다. 오늘의 비중을 과거에 그대로 둔 결과가 아닙니다.</p>
-    <h3>누적 성과 <span class="muted">위아래 간격이 비율 · 1=시작 · 점선=실제 시장 지수로 같은 규칙을 돌린 값</span></h3>
+    <p class="note">매달 그때까지 알던 자료만으로 비중을 다시 잡았다면 어땠는지입니다.</p>
+    <h3>누적 성과</h3>
     <div class="chart-box tall"><canvas id="wealth"></canvas></div>
     <div class="legend" id="wealthLegend"></div>
     <div class="chart-grid">
       <div>
-        <h3>최근 누적</h3>
+        <h3>최근</h3>
         <div class="chart-box mid"><canvas id="recent"></canvas></div>
         <div class="legend" id="recentLegend"></div>
       </div>
       <div>
-        <h3>장기 연환산</h3>
+        <h3>장기</h3>
         <div class="chart-box mid"><canvas id="longrun"></canvas></div>
         <div class="legend" id="longLegend"></div>
       </div>
     </div>
     <div class="chart-grid">
       <div>
-        <h3>기대 수익 · 전망과 과거 검증</h3>
+        <h3>예상 수익</h3>
         <div class="chart-box mid"><canvas id="expect"></canvas></div>
         <div class="legend" id="expectLegend"></div>
       </div>
       <div>
-        <h3>가격 흔들림 · 예상과 과거 검증</h3>
+        <h3>예상 흔들림</h3>
         <div class="chart-box mid"><canvas id="volChart"></canvas></div>
         <div class="legend" id="volLegend"></div>
       </div>
@@ -217,24 +216,24 @@
     <p class="note" id="factNote"></p>
     <div id="factDetail" class="detail" hidden>
       <div class="split2" id="factBooks"></div>
-      <h3>구성종목 가상지수 vs 실제 시장 지수 <span class="muted">반도체·나스닥100·바이오·에너지 + 장기채</span></h3>
+      <h3>시장 지수와 비교</h3>
       <div class="table-wrap"><table class="tbl" id="factProxy"></table></div>
       <h3>기간 수익률</h3>
       <div class="table-wrap"><table class="tbl" id="factPerf"></table></div>
-      <h3>위험·성과 지표</h3>
+      <h3>위험 지표</h3>
       <div class="table-wrap"><table class="tbl" id="factRisk"></table></div>
     </div>
   </section>
 
   <section class="card">
     <div class="card-head">
-      <h2>가상 장부 <span class="muted">비교용 · 실제 돈이 오가지 않음</span></h2>
+      <h2>가상 장부 <span class="muted">참고용</span></h2>
       <div class="head-actions">
         <span class="muted" id="eqNote"></span>
         <button type="button" class="btn-ghost" data-detail="daysDetail" data-label="펼치기" aria-expanded="false">펼치기</button>
       </div>
     </div>
-    <p class="note">실제 주문과 같은 비중을 가상 10,000 USDT에 적용한 기록입니다. 진짜 손익은 위 「실계좌 성과」를 보세요.</p>
+    <p class="note">가상 10,000 USDT 기록입니다. 진짜 손익은 위 「실계좌」를 보세요.</p>
     <div id="daysDetail" class="detail" hidden>
       <div class="chart-box"><canvas id="eq"></canvas></div>
       <div class="table-wrap"><table class="tbl" id="days"></table></div>
@@ -244,7 +243,7 @@
   <section class="card">
     <div class="card-head"><h2>운영 규칙</h2></div>
     <ol id="rules" class="rules"></ol>
-    <p class="note">투자 권유가 아닙니다. 전망 사이트도, 이 포트폴리오도 수익을 보장하지 않습니다. 메모리·바이오·3배 채권은 손실이 원금의 상당 부분이 될 수 있습니다.</p>
+    <p class="note">투자 권유가 아닙니다. 수익을 보장하지 않으며, 손실이 날 수 있습니다.</p>
   </section>
 </main>
 <div id="tip" class="tip" hidden></div>
