@@ -912,10 +912,6 @@
       ["손익", moneyLine(p.net_usdt, p.ret_base), pctFine(p.ret_base), signCls(p.net_usdt != null ? p.net_usdt : p.ret_base)],
       ["계좌 잔고", usd(acc.wallet_usdt, 2) + " USDT", "주문가능 " + usd(acc.available, 2), ""]
     ].forEach(function (item) { kpis.appendChild(kpi(item[0], item[1], item[2], item[3])); });
-    var m = book.metrics || {};
-    var nd = m.n_days || 0;
-    function later(v, need, fmt) { return v == null ? "아직 (" + nd + "/" + need + "일)" : fmt(v); }
-    function n2(v) { return v == null ? "—" : Number(v).toFixed(2); }
     if (metricsHost) {
       [
         ["시작", book.start || "—"],
