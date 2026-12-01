@@ -198,7 +198,7 @@ def build_factsheet(
 
     return {
         "rf": 0.0,
-        "benchmark": "DRAM·ARTY·XBI 동일가중",
+        "benchmark": "DRAM·ARTY·XBI·XLE 동일가중",
         "method": "매달 과거 36개월만 보고 비중을 다시 정한 규칙 검증(전망 가감 제외)",
         "books": books,
         "periods": periods,

@@ -5,8 +5,9 @@ from datetime import timedelta, timezone
 
 KST = timezone(timedelta(hours=9))
 
-SLEEVE_ORDER = ["DRAM", "ARTY", "XBI", "TMF"]
-EQUITY_SLEEVES = ["DRAM", "ARTY", "XBI"]
+# XLE 는 2026-12-01 분산 슬리브로 편입(tools/diversifier_scan.py). 그 이전 장부·스냅샷은 4종 기록 그대로 둔다.
+SLEEVE_ORDER = ["DRAM", "ARTY", "XBI", "XLE", "TMF"]
+EQUITY_SLEEVES = ["DRAM", "ARTY", "XBI", "XLE"]
 HEDGE_SLEEVE = "TMF"
 
 SOURCES = {
@@ -18,17 +19,18 @@ SYMBOLS = {code: code + "USDT" for code in SLEEVE_ORDER}
 
 # 상관을 추정할 표본이 없을 때만 쓰는 보수적 가정.
 CORR = {
-    "DRAM": {"DRAM": 1.0, "ARTY": 0.72, "XBI": 0.32, "TMF": 0.0},
-    "ARTY": {"DRAM": 0.72, "ARTY": 1.0, "XBI": 0.38, "TMF": 0.0},
-    "XBI": {"DRAM": 0.32, "ARTY": 0.38, "XBI": 1.0, "TMF": 0.0},
-    "TMF": {"DRAM": 0.0, "ARTY": 0.0, "XBI": 0.0, "TMF": 1.0},
+    "DRAM": {"DRAM": 1.0, "ARTY": 0.72, "XBI": 0.32, "XLE": 0.30, "TMF": 0.0},
+    "ARTY": {"DRAM": 0.72, "ARTY": 1.0, "XBI": 0.38, "XLE": 0.30, "TMF": 0.0},
+    "XBI": {"DRAM": 0.32, "ARTY": 0.38, "XBI": 1.0, "XLE": 0.30, "TMF": 0.0},
+    "XLE": {"DRAM": 0.30, "ARTY": 0.30, "XBI": 0.30, "XLE": 1.0, "TMF": 0.0},
+    "TMF": {"DRAM": 0.0, "ARTY": 0.0, "XBI": 0.0, "XLE": 0.0, "TMF": 1.0},
 }
 
 # 위험 추정
 LOOKBACK_MONTHS = 36
 MIN_MONTHS = 36
 HISTORY_START = "1990-01"
-# TMF 는 과거 36개월 주식 3종 동일가중과의 상관으로 위험 예산을 점진적으로 준다.
+# TMF 는 과거 36개월 주식 슬리브(EQUITY_SLEEVES) 동일가중과의 상관으로 위험 예산을 점진적으로 준다.
 # 상관 ≤ HEDGE_CORR_FULL 이면 다른 슬리브와 같은 예산(100%), ≥ HEDGE_CORR_ZERO 면 0, 사이는 직선.
 # 0 한 점에서 켜고 끄면 추정 잡음에 TMF 가 들락날락해 회전이 늘어난다(2026-11-30 리뷰).
 HEDGE_CORR_FULL = -0.20
@@ -49,7 +51,7 @@ TILT_MAX = 1.60
 LIVE_FULL_N = 20
 STALE_DAYS = 3
 
-# 펀딩. 위험균등은 네 상품의 샤프가 같다고 보는 배분이라, 펀딩을 그 가정 샤프에서 뺀다.
+# 펀딩. 위험균등은 상품들의 샤프가 같다고 보는 배분이라, 펀딩을 그 가정 샤프에서 뺀다.
 PRIOR_SHARPE = 0.40
 FUNDING_MIN_OBS = 60
 FUNDING_FLOOR = -0.05

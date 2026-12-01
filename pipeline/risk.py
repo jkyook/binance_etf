@@ -40,7 +40,7 @@ def month_levels(sleeve: Dict[str, Any]) -> Dict[str, float]:
 def monthly_returns(
     sleeves: Dict[str, Dict[str, Any]], start: str = HISTORY_START
 ) -> Optional[Dict[str, Any]]:
-    """네 바스켓이 모두 있는 달만 골라 단순 월수익을 만든다. ends[i] 는 i번째 수익이 끝나는 달."""
+    """모든 바스켓이 다 있는 달만 골라 단순 월수익을 만든다. ends[i] 는 i번째 수익이 끝나는 달."""
     levels = {code: month_levels(sleeves.get(code) or {}) for code in SLEEVE_ORDER}
     common = None
     for code in SLEEVE_ORDER:

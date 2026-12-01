@@ -19,8 +19,9 @@ from pipeline.config import HEDGE_SLEEVE, SLEEVE_ORDER
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CACHE = os.path.join(ROOT, "data", "proxy_monthly.json")
 
-PROXY = {"DRAM": "^SOX", "ARTY": "^NDX", "XBI": "^NBI"}
-PROXY_NAME = {"DRAM": "반도체(^SOX)", "ARTY": "나스닥100(^NDX)", "XBI": "나스닥 바이오(^NBI)"}
+# XLE 는 야후에 S&P 에너지 지수가 없어 실제 ETF 수정주가(1999-01~)를 쓴다. 실제 펀드라 생존편향이 없다.
+PROXY = {"DRAM": "^SOX", "ARTY": "^NDX", "XBI": "^NBI", "XLE": "XLE"}
+PROXY_NAME = {"DRAM": "반도체(^SOX)", "ARTY": "나스닥100(^NDX)", "XBI": "나스닥 바이오(^NBI)", "XLE": "에너지 ETF(XLE)"}
 
 
 def _fetch(symbol: str) -> Dict[str, float]:
@@ -53,7 +54,8 @@ def load_proxy(
         with open(CACHE, "r", encoding="utf-8") as handle:
             cached = json.load(handle)
         age = time.time() - float(cached.get("fetched_ts") or 0)
-        if offline or age < max_age_hours * 3600:
+        same = (cached.get("symbols") or {}) == PROXY
+        if offline or (same and age < max_age_hours * 3600):
             return cached
     if offline:
         return cached

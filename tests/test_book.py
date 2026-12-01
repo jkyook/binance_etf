@@ -137,6 +137,7 @@ def _history(hedge=-0.6, months=130):
             "DRAM": 0.008 + 1.2 * factor + 0.03 * math.sin(t * 2.9),
             "ARTY": 0.007 + 1.0 * factor + 0.03 * math.cos(t * 3.7),
             "XBI": 0.005 + 0.8 * factor + 0.04 * math.sin(t * 5.3 + 1.0),
+            "XLE": 0.006 + 0.2 * factor + 0.04 * math.cos(t * 2.3 + 0.5),
             "TMF": 0.002 + hedge * factor + 0.03 * math.cos(t * 4.1 + 2.0),
         }
         for code in SLEEVE_ORDER:
@@ -231,13 +232,13 @@ class BookTests(unittest.TestCase):
         good = _sleeve(0.20, 0.20, ic=0.25, pred=0.12, real=0.10, n_eval=40)
         self.assertLess(
             build_book(
-                {"DRAM": bad, "ARTY": good, "XBI": good, "TMF": good},
+                {"DRAM": bad, "ARTY": good, "XBI": good, "XLE": good, "TMF": good},
                 _marks(),
                 "2026-11-29",
                 "t",
             )["sleeves"][0]["skill"],
             build_book(
-                {"DRAM": good, "ARTY": good, "XBI": good, "TMF": good},
+                {"DRAM": good, "ARTY": good, "XBI": good, "XLE": good, "TMF": good},
                 _marks(),
                 "2026-11-29",
                 "t",
@@ -293,21 +294,23 @@ class BookTests(unittest.TestCase):
             for left in SLEEVE_ORDER
         }
         weights = equal_risk_weights(vols, corr)
-        self.assertAlmostEqual(weights["DRAM"], 0.40, places=2)
+        inv = {code: 1.0 / vol for code, vol in vols.items()}
+        self.assertAlmostEqual(weights["DRAM"], inv["DRAM"] / sum(inv.values()), places=2)
         self.assertAlmostEqual(sum(weights.values()), 1.0, places=6)
 
     def test_risk_parity_converges_with_negative_correlation(self):
-        vols = {"DRAM": 0.45, "ARTY": 0.40, "XBI": 0.35, "TMF": 0.50}
+        vols = {"DRAM": 0.45, "ARTY": 0.40, "XBI": 0.35, "XLE": 0.25, "TMF": 0.50}
         corr = {
-            "DRAM": {"DRAM": 1.0, "ARTY": 0.7, "XBI": 0.4, "TMF": -0.4},
-            "ARTY": {"DRAM": 0.7, "ARTY": 1.0, "XBI": 0.4, "TMF": -0.3},
-            "XBI": {"DRAM": 0.4, "ARTY": 0.4, "XBI": 1.0, "TMF": -0.2},
-            "TMF": {"DRAM": -0.4, "ARTY": -0.3, "XBI": -0.2, "TMF": 1.0},
+            "DRAM": {"DRAM": 1.0, "ARTY": 0.7, "XBI": 0.4, "XLE": 0.1, "TMF": -0.4},
+            "ARTY": {"DRAM": 0.7, "ARTY": 1.0, "XBI": 0.4, "XLE": 0.0, "TMF": -0.3},
+            "XBI": {"DRAM": 0.4, "ARTY": 0.4, "XBI": 1.0, "XLE": 0.1, "TMF": -0.2},
+            "XLE": {"DRAM": 0.1, "ARTY": 0.0, "XBI": 0.1, "XLE": 1.0, "TMF": -0.1},
+            "TMF": {"DRAM": -0.4, "ARTY": -0.3, "XBI": -0.2, "XLE": -0.1, "TMF": 1.0},
         }
         weights = equal_risk_weights(vols, corr)
         contrib = risk_contributions(weights, vols, corr)
         for code in SLEEVE_ORDER:
-            self.assertAlmostEqual(contrib[code], 0.25, places=6)
+            self.assertAlmostEqual(contrib[code], 1.0 / len(SLEEVE_ORDER), places=6)
 
     def test_tmf_only_when_it_hedges(self):
         base = {code: _sleeve(0.05, 0.05, ic=0.1) for code in SLEEVE_ORDER}
@@ -317,7 +320,7 @@ class BookTests(unittest.TestCase):
         self.assertGreater(hedged["weights"]["TMF"], 0)
         self.assertGreater(joined["risk"]["hedge_corr"], 0)
         self.assertEqual(joined["weights"]["TMF"], 0)
-        self.assertIn("헤지", joined["sleeves"][3]["blocked"])
+        self.assertIn("헤지", joined["sleeves"][SLEEVE_ORDER.index("TMF")]["blocked"])
 
     def test_funding_cuts_weight(self):
         sleeves = _with_history(

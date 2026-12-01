@@ -1,6 +1,6 @@
 """dream-etf 실계좌 성과. 읽기 전용(주문 없음).
 
-계좌는 다른 거래와 같이 쓰므로 손익은 네 심볼(DRAM·ARTY·XBI·TMF)만 모은다.
+계좌는 다른 거래와 같이 쓰므로 손익은 포트폴리오 심볼(DRAM·ARTY·XBI·XLE·TMF)만 모은다.
 수익률 기준은 운용 기준금액(rebalance.sizing_base)이다.
 
     python -m engine.live_report          # BFut 키로 읽어 latest.json 의 live_book 갱신
@@ -161,7 +161,7 @@ def build(client: Binance, state: Dict[str, Any]) -> Dict[str, Any]:
     trades.sort(key=lambda row: int(row["time"]))
     if start_ms is None:
         if not trades:
-            raise SystemExit("네 심볼 체결 기록이 없습니다. 첫 주문 뒤에 다시 실행하세요.")
+            raise SystemExit("포트폴리오 심볼 체결 기록이 없습니다. 첫 주문 뒤에 다시 실행하세요.")
         start_ms = int(trades[0]["time"])
         state["start_ms"] = start_ms
         state["base"] = base
@@ -247,7 +247,7 @@ def build(client: Binance, state: Dict[str, Any]) -> Dict[str, Any]:
             "margin_balance": _f(account.get("totalMarginBalance")),
             "available": _f(account.get("availableBalance")),
             "initial_margin": _f(account.get("totalInitialMargin")),
-            "note": "계좌 전체 값입니다. 다른 거래와 같이 쓰는 계좌라 손익은 네 심볼만 따로 셉니다.",
+            "note": "계좌 전체 값입니다. 다른 거래와 같이 쓰는 계좌라 손익은 포트폴리오 심볼만 따로 셉니다.",
         },
         "pnl": {
             "realized": realized,
@@ -300,7 +300,7 @@ def public_view(report: Dict[str, Any]) -> Dict[str, Any]:
             "book_margin_use": _ratio(gross / max(lev, 1), margin),
             "account_margin_use": _ratio(_f(acc.get("initial_margin")), margin),
             "cap_margin_use": _ratio(base * GROSS_CAP / max(lev, 1), margin),
-            "note": "비율은 계좌 전체 증거금 잔고 대비입니다. 다른 거래와 같이 쓰는 계좌라 손익은 네 심볼만 따로 셉니다.",
+            "note": "비율은 계좌 전체 증거금 잔고 대비입니다. 다른 거래와 같이 쓰는 계좌라 손익은 포트폴리오 심볼만 따로 셉니다.",
         },
         "pnl": {
             "ret_base": pnl.get("ret_base"),

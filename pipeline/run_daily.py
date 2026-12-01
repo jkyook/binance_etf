@@ -1,4 +1,4 @@
-"""네 dream 사이트를 읽어 dream-etf 장부를 갱신한다.
+"""다섯 dream 사이트를 읽어 dream-etf 장부를 갱신한다.
 
 사용:
     python pipeline/run_daily.py

@@ -6,7 +6,7 @@
     ETF_LIVE_CONFIRM=YES
     --live
 
-대상 심볼은 DRAMUSDT, ARTYUSDT, XBIUSDT, TMFUSDT 뿐입니다.
+대상 심볼은 DRAMUSDT, ARTYUSDT, XBIUSDT, XLEUSDT, TMFUSDT 뿐입니다(XLE 는 2026-12-01 편입).
 다른 포지션은 읽지도, 닫지도 않습니다.
 
 멈춤: 저장소 루트에 HALT 파일을 두거나 ETF_HALT=1 이면 주문하지 않고 기록만 남긴다.
