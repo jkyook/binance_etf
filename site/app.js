@@ -868,7 +868,7 @@
     ctx.fillStyle = colors.muted;
     ctx.font = "11px sans-serif";
     ctx.textAlign = "left";
-    ctx.fillText("운용개시 · " + (book.start || hist[0].t || ""), padL, view.h - 6);
+    ctx.fillText(hist[0].t || "", padL, view.h - 6);
     ctx.textAlign = "right";
     ctx.fillText(hist[hist.length - 1].t, view.w - padR, view.h - 6);
     ctx.textAlign = "left";
