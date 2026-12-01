@@ -933,16 +933,26 @@
         metricsHost.appendChild(cell);
       });
     }
-    fillTable("posTbl", ["상품", "투자액", "비중", "손익"], (book.positions || []).filter(function (row) {
-      return row.held;
-    }).map(function (row) {
+    var held = (book.positions || []).filter(function (row) { return row.held; });
+    var sumNotional = 0, sumWeight = 0, sumUpnl = 0, hasUpnl = false;
+    held.forEach(function (row) {
+      if (row.notional != null) sumNotional += Number(row.notional) || 0;
+      if (row.weight != null) sumWeight += Number(row.weight) || 0;
+      if (row.upnl != null) { sumUpnl += Number(row.upnl) || 0; hasUpnl = true; }
+    });
+    fillTable("posTbl", ["상품", "투자액", "비중", "손익"], held.map(function (row) {
       return [
         row.code,
         row.notional == null ? "—" : usd(row.notional, 2) + " USDT",
         pct(row.weight, 1, false),
         row.upnl == null ? pctFine(row.contrib) : (usd(row.upnl, 2, true) + " USDT")
       ];
-    }));
+    }), held.length ? [
+      "합계",
+      usd(p.gross_usdt != null ? p.gross_usdt : sumNotional, 2) + " USDT",
+      pct(p.gross_pct != null ? p.gross_pct : sumWeight, 1, false),
+      hasUpnl ? (usd(sumUpnl, 2, true) + " USDT") : "—"
+    ] : null);
     fillTable("fillTbl", ["시각", "상품", "매수/매도", "금액", "수수료"], (book.fills || []).map(function (row) {
       return [
         row.time, row.code, row.side === "BUY" ? "매수" : "매도",
@@ -996,7 +1006,7 @@
     }));
   }
 
-  function fillTable(id, headers, rows) {
+  function fillTable(id, headers, rows, footer) {
     var table = document.getElementById(id);
     if (!table) return;
     table.innerHTML = "";
@@ -1012,6 +1022,13 @@
       body.appendChild(tr);
     });
     table.appendChild(body);
+    if (footer && footer.length) {
+      var foot = el("tfoot");
+      var fr = el("tr");
+      footer.forEach(function (value) { fr.appendChild(el("td", null, value)); });
+      foot.appendChild(fr);
+      table.appendChild(foot);
+    }
   }
 
   function orderMode(live) {
