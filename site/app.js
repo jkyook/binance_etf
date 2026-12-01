@@ -831,28 +831,34 @@
       canvas.__hit = null;
       return;
     }
-    // 공개 장부에는 금액이 없다. 기준금액 대비 누적 수익률(ret)만 그린다.
-    var values = hist.map(function (row) { return Number(row.ret) || 0; });
-    var base = 0;
-    var min = Math.min.apply(null, values.concat([base]));
-    var max = Math.max.apply(null, values.concat([base]));
-    if (max - min < 0.001) { min -= 0.0005; max += 0.0005; }
-    var padL = 48, padR = 10, padT = 12, padB = 22;
+    var useMoney = hist.some(function (row) { return row.value_usdt != null; });
+    var values = hist.map(function (row) {
+      return useMoney ? Number(row.value_usdt) : (Number(row.ret) || 0);
+    });
+    var zero = useMoney ? Number(book.base) || values[0] || 0 : 0;
+    var min = Math.min.apply(null, values.concat([zero]));
+    var max = Math.max.apply(null, values.concat([zero]));
+    if (max - min < (useMoney ? 0.05 : 0.001)) {
+      var pad = useMoney ? 0.25 : 0.0005;
+      min -= pad; max += pad;
+    }
+    var padL = useMoney ? 54 : 48, padR = 10, padT = 12, padB = 22;
     function xOf(i) { return padL + (view.w - padL - padR) * (i / (values.length - 1)); }
     function yOf(v) { return view.h - padB - (view.h - padT - padB) * ((v - min) / (max - min)); }
+    function axisLabel(v) { return useMoney ? usd(v, 1) : pct(v, 2); }
     ctx.strokeStyle = colors.line;
     ctx.setLineDash([3, 3]);
     ctx.beginPath();
-    ctx.moveTo(padL, yOf(base));
-    ctx.lineTo(view.w - padR, yOf(base));
+    ctx.moveTo(padL, yOf(zero));
+    ctx.lineTo(view.w - padR, yOf(zero));
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.fillStyle = colors.muted;
     ctx.font = "11px sans-serif";
-    ctx.fillText(pct(max, 2), 2, yOf(max) + 4);
-    ctx.fillText(pct(min, 2), 2, yOf(min));
+    ctx.fillText(axisLabel(max), 2, yOf(max) + 4);
+    ctx.fillText(axisLabel(min), 2, yOf(min));
     ctx.beginPath();
-    ctx.strokeStyle = values[values.length - 1] >= base ? colors.up : cssVar("--down", "#d64545");
+    ctx.strokeStyle = values[values.length - 1] >= zero ? colors.up : cssVar("--down", "#d64545");
     ctx.lineWidth = 2;
     values.forEach(function (v, i) { if (i === 0) ctx.moveTo(xOf(i), yOf(v)); else ctx.lineTo(xOf(i), yOf(v)); });
     ctx.stroke();
@@ -871,6 +877,10 @@
     canvas.__hit = {
       kind: "line", padL: padL, padR: padR, padT: padT, padB: padB, n: values.length,
       tip: function (i) {
+        if (useMoney) {
+          return hist[i].t + "\n평가  " + usd(values[i], 2) + " USDT\n누적손익  " +
+            usd(hist[i].net_usdt != null ? hist[i].net_usdt : (values[i] - zero), 2, true) + " USDT";
+        }
         return hist[i].t + "\n누적 수익률  " + pctFine(values[i]);
       }
     };
@@ -892,13 +902,19 @@
     document.getElementById("bookAsOf").textContent = "갱신 " + book.asof + " · 시작 " + book.start;
     var p = book.pnl;
     var acc = book.account || {};
+    var hasMoney = book.base != null || p.net_usdt != null || p.gross_usdt != null;
+    function moneyLine(usdt, ratio, digits) {
+      if (usdt == null && ratio == null) return "—";
+      if (usdt == null) return pctFine(ratio);
+      return usd(usdt, digits == null ? 2 : digits, true) + " USDT" + (ratio == null ? "" : " · " + pctFine(ratio));
+    }
     [
-      ["누적 수익률", pctFine(p.ret_base), "운용 기준금액 대비", signCls(p.ret_base)],
-      ["실현손익", pctFine(p.realized), "청산된 손익", signCls(p.realized)],
-      ["평가손익", pctFine(p.unrealized), "보유 포지션", signCls(p.unrealized)],
-      ["보유비용(펀딩)", pctFine(p.funding), "받으면 +", signCls(p.funding)],
-      ["수수료", pctFine(p.fee == null ? null : -p.fee), "체결 " + (p.n_fills || 0) + "건", signCls(p.fee == null ? null : -p.fee)],
-      ["실제 지갑 대비 노출", pct(acc.exposure_wallet, 0, false), "기준금액 대비 " + pct(p.gross_pct, 1, false), acc.exposure_wallet > 1 ? "down" : ""]
+      ["운용 기준금액", usd(book.base, 0) + " USDT", "비중을 곱하는 기준", ""],
+      ["지금 투자 명목", usd(p.gross_usdt, 2) + " USDT", "기준금액의 " + pct(p.gross_pct, 1, false), ""],
+      ["평가액(기준+손익)", usd(p.value_usdt, 2) + " USDT", "누적 " + pctFine(p.ret_base), signCls(p.ret_base)],
+      ["순손익", moneyLine(p.net_usdt, p.ret_base), "실현+평가+펀딩−수수료", signCls(p.net_usdt != null ? p.net_usdt : p.ret_base)],
+      ["실현 / 평가", moneyLine(p.realized_usdt, p.realized) + " / " + moneyLine(p.unrealized_usdt, p.unrealized), "청산 · 보유", ""],
+      ["지갑 / 주문가능", usd(acc.wallet_usdt, 2) + " / " + usd(acc.available, 2), "계좌 전체 USDT", ""]
     ].forEach(function (item) { kpis.appendChild(kpi(item[0], item[1], item[2], item[3])); });
     var m = book.metrics || {};
     var nd = m.n_days || 0;
@@ -906,38 +922,59 @@
     function later(v, need, fmt) { return v == null ? "표본 부족 (" + nd + "/" + need + "일)" : fmt(v); }
     [
       ["운용 일수", nd + "일"],
+      ["보유비용(펀딩)", moneyLine(p.funding_usdt, p.funding)],
+      ["수수료", moneyLine(p.fee_usdt == null ? null : -p.fee_usdt, p.fee == null ? null : -p.fee)],
+      ["체결 회전", usd(p.turnover_usdt, 0) + " USDT · " + (p.n_fills || 0) + "건"],
       ["최악 구간 손실", pct(m.maxdd, 2)],
       ["연환산 수익률", later(m.cagr, 30, function (v) { return pct(v, 1); })],
       ["연환산 흔들림", later(m.vol, 20, function (v) { return pct(v, 1, false); })],
       ["수익÷위험", later(m.sharpe, 20, n2)],
-      ["소르티노", later(m.sortino, 20, n2)],
-      ["최고 / 최저 일", pct(m.best, 2) + " / " + pct(m.worst, 2)],
-      ["플러스 일 비율", pct(m.win_rate, 0, false)],
+      ["사용 증거금", usd(acc.initial_margin, 2) + " USDT · 지갑의 " + pct(acc.account_margin_use, 0, false)],
       ["이 장부 증거금 / 지갑", pct(acc.book_margin_use, 0, false)],
-      ["계좌 전체 증거금 / 지갑", pct(acc.account_margin_use, 0, false)],
       ["한도(60%)까지 채우면", "증거금 " + pct(acc.cap_margin_use, 0, false)],
-      ["레버리지 · 회전", (book.leverage || 1) + "배 · 누적 " + pct(p.turnover_pct, 0, false)]
+      ["레버리지", (book.leverage || 1) + "배 · 지갑 대비 노출 " + pct(acc.exposure_wallet, 0, false)]
     ].forEach(function (item) {
       var cell = el("div");
       cell.appendChild(el("div", "k", item[0]));
       cell.appendChild(el("div", "v", item[1]));
       metricsHost.appendChild(cell);
     });
-    fillTable("posTbl", ["종목", "비중(기준금액)", "진입가", "현재가", "등락", "기여"], (book.positions || []).filter(function (row) {
+    fillTable("posTbl", ["종목", "수량", "명목(USDT)", "비중", "진입가", "현재가", "등락", "평가손익"], (book.positions || []).filter(function (row) {
       return row.held;
     }).map(function (row) {
-      return [row.code, pct(row.weight, 1, false), num(row.entry, 2), num(row.mark, 2), pct(row.upnl_pct, 2), pctFine(row.contrib)];
+      return [
+        row.code,
+        row.qty == null ? "—" : num(row.qty, 3),
+        row.notional == null ? "—" : usd(row.notional, 2),
+        pct(row.weight, 1, false),
+        num(row.entry, 2),
+        num(row.mark, 2),
+        pct(row.upnl_pct, 2),
+        row.upnl == null ? pctFine(row.contrib) : usd(row.upnl, 2, true)
+      ];
     }));
-    fillTable("fillTbl", ["시각", "종목", "방향", "체결가", "비중", "수수료", "실현손익", "유형"], (book.fills || []).map(function (row) {
-      return [row.time, row.code, row.side === "BUY" ? "매수" : "매도", num(row.price, 2), pct(row.weight, 1, false),
-        row.fee_bp == null ? "—" : Number(row.fee_bp).toFixed(1) + "bp", pctFine(row.realized), row.maker ? "지정(메이커)" : "즉시(테이커)"];
+    fillTable("fillTbl", ["시각", "종목", "방향", "수량", "체결가", "금액", "수수료", "실현손익", "유형"], (book.fills || []).map(function (row) {
+      return [
+        row.time, row.code, row.side === "BUY" ? "매수" : "매도",
+        row.qty == null ? "—" : num(row.qty, 3),
+        num(row.price, 2),
+        row.quote == null ? pct(row.weight, 1, false) : usd(row.quote, 2),
+        row.fee == null
+          ? (row.fee_bp == null ? "—" : Number(row.fee_bp).toFixed(1) + "bp")
+          : usd(row.fee, 4),
+        row.realized_usdt == null ? pctFine(row.realized) : usd(row.realized_usdt, 2, true),
+        row.maker ? "지정(메이커)" : "즉시(테이커)"
+      ];
     }));
     var warn = acc.cap_margin_use != null && acc.cap_margin_use > 0.8
       ? " 총노출이 한도 60%까지 커지면 증거금이 지갑의 " + pct(acc.cap_margin_use, 0, false) + "가 되어, 같은 계좌의 다른 거래 여유가 거의 없습니다."
       : "";
-    note.textContent = "수익률·비중은 운용 기준금액 대비이고, 기준금액은 실제 지갑의 " + pct(acc.base_vs_wallet, 0, false) +
-      "입니다(비중을 기준금액에 곱하므로 실제 지갑 대비 노출은 그만큼 큽니다)." + warn + " " + (acc.note || "") +
-      " 공개 페이지라 잔고·수량·금액은 싣지 않습니다. 흔들림·수익÷위험은 20일, 연환산 수익은 30일이 쌓인 뒤에 냅니다.";
+    note.textContent = (hasMoney
+      ? ("운용 기준금액 " + usd(book.base, 0) + " USDT에 비중을 곱해 주문합니다. 지금 포트폴리오 명목은 " +
+        usd(p.gross_usdt, 2) + " USDT이고, 순손익은 " + usd(p.net_usdt, 2, true) + " USDT(" + pctFine(p.ret_base) + ")입니다. ")
+      : "수익률·비중은 운용 기준금액 대비입니다. ") +
+      "기준금액은 실제 지갑의 " + pct(acc.base_vs_wallet, 0, false) + "입니다." + warn + " " + (acc.note || "") +
+      " 주문번호는 공개하지 않습니다. 흔들림·수익÷위험은 20일, 연환산 수익은 30일이 쌓인 뒤에 냅니다.";
   }
 
   var LIVE_ACTION = { order: "주문", skip: "건너뜀", halt: "멈춤", none: "—" };

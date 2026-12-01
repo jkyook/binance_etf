@@ -277,7 +277,7 @@ def _ratio(num: float, den: float) -> Optional[float]:
 
 
 def public_view(report: Dict[str, Any]) -> Dict[str, Any]:
-    """공개 저장소·사이트용. 금액·수량·지갑 잔고 없이 비율만 남긴다(AGENTS.md 공개 규칙)."""
+    """공개 사이트용. 투자금액·손익(USDT)은 보여 주고, 주문번호만 뺀다."""
     base = float(report.get("base") or 0)
     lev = int(report.get("leverage") or 1)
     acc = report.get("account") or {}
@@ -289,18 +289,27 @@ def public_view(report: Dict[str, Any]) -> Dict[str, Any]:
     def of_base(value: Any) -> Optional[float]:
         return _ratio(_f(value), base)
 
+    def money(value: Any) -> Optional[float]:
+        v = _f(value)
+        return round(v, 4) if v is not None else None
+
     return {
         "asof": report.get("asof"),
         "start": report.get("start"),
+        "base": money(base),
         "leverage": lev,
         "public": True,
         "account": {
+            "wallet_usdt": money(acc.get("wallet_usdt")),
+            "margin_balance": money(acc.get("margin_balance")),
+            "available": money(acc.get("available")),
+            "initial_margin": money(acc.get("initial_margin")),
             "base_vs_wallet": _ratio(base, margin),
             "exposure_wallet": _ratio(gross, margin),
             "book_margin_use": _ratio(gross / max(lev, 1), margin),
             "account_margin_use": _ratio(_f(acc.get("initial_margin")), margin),
             "cap_margin_use": _ratio(base * GROSS_CAP / max(lev, 1), margin),
-            "note": "비율은 계좌 전체 증거금 잔고 대비입니다. 다른 거래와 같이 쓰는 계좌라 손익은 포트폴리오 심볼만 따로 셉니다.",
+            "note": "금액은 USDT. 지갑·증거금은 계좌 전체 값이고, 손익·보유는 포트폴리오 심볼만 따로 셉니다.",
         },
         "pnl": {
             "ret_base": pnl.get("ret_base"),
@@ -308,17 +317,28 @@ def public_view(report: Dict[str, Any]) -> Dict[str, Any]:
             "unrealized": of_base(pnl.get("unrealized")),
             "funding": of_base(pnl.get("funding")),
             "fee": of_base(pnl.get("fee")),
+            "realized_usdt": money(pnl.get("realized")),
+            "unrealized_usdt": money(pnl.get("unrealized")),
+            "funding_usdt": money(pnl.get("funding")),
+            "fee_usdt": money(pnl.get("fee")),
+            "net_usdt": money(pnl.get("net")),
+            "value_usdt": money(pnl.get("value")),
+            "gross_usdt": money(pnl.get("gross")),
             "gross_pct": pnl.get("gross_pct"),
             "turnover_pct": of_base(pnl.get("turnover")),
+            "turnover_usdt": money(pnl.get("turnover")),
             "n_fills": pnl.get("n_fills"),
         },
         "positions": [
             {
                 "code": row["code"],
                 "held": abs(_f(row.get("qty"))) > 0,
+                "qty": money(row.get("qty")),
+                "notional": money(row.get("notional")),
                 "weight": row.get("weight"),
                 "entry": row.get("entry"),
                 "mark": row.get("mark"),
+                "upnl": money(row.get("upnl")),
                 "upnl_pct": row.get("upnl_pct"),
                 "contrib": of_base(row.get("upnl")),
             }
@@ -329,19 +349,32 @@ def public_view(report: Dict[str, Any]) -> Dict[str, Any]:
                 "time": row.get("time"),
                 "code": row.get("code"),
                 "side": row.get("side"),
+                "qty": money(row.get("qty")),
                 "price": row.get("price"),
+                "quote": money(row.get("quote")),
                 "weight": of_base(row.get("quote")),
+                "fee": money(row.get("fee")),
                 "fee_bp": (_f(row.get("fee")) / _f(row.get("quote")) * 1e4)
                 if _f(row.get("quote")) > 0
                 else None,
                 "realized": of_base(row.get("realized")),
+                "realized_usdt": money(row.get("realized")),
                 "maker": row.get("maker"),
             }
             for row in report.get("fills") or []
         ],
         "metrics": report.get("metrics") or {},
         "history": [
-            {"t": row["t"], "ret": of_base(row.get("net"))}
+            {
+                "t": row["t"],
+                "ret": of_base(row.get("net")),
+                "net_usdt": money(row.get("net")),
+                "value_usdt": money(
+                    row.get("value")
+                    if row.get("value") is not None
+                    else base + _f(row.get("net"))
+                ),
+            }
             for row in report.get("history") or []
         ],
     }
