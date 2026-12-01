@@ -240,20 +240,25 @@
       <h2>가상 장부 <span class="muted">참고용</span></h2>
       <div class="head-actions">
         <span class="muted" id="eqNote"></span>
-        <button type="button" class="btn-ghost" data-detail="daysDetail" data-label="펼치기" aria-expanded="false">펼치기</button>
+        <button type="button" class="btn-ghost" data-detail="daysDetail" data-label="보기" aria-expanded="false">보기</button>
       </div>
     </div>
-    <p class="note">가상 10,000 USDT 기록입니다. 진짜 손익은 위 「실계좌」를 보세요.</p>
     <div id="daysDetail" class="detail" hidden>
+      <p class="note">가상 10,000 USDT 기록입니다. 진짜 손익은 위 「실계좌」를 보세요.</p>
       <div class="chart-box"><canvas id="eq"></canvas></div>
       <div class="table-wrap"><table class="tbl" id="days"></table></div>
     </div>
   </section>
 
   <section class="card">
-    <div class="card-head"><h2>운영 규칙</h2></div>
-    <ol id="rules" class="rules"></ol>
-    <p class="note">투자 권유가 아닙니다. 수익을 보장하지 않으며, 손실이 날 수 있습니다.</p>
+    <div class="card-head">
+      <h2>운영 규칙</h2>
+      <button type="button" class="btn-ghost" data-detail="rulesDetail" data-label="보기" aria-expanded="false">보기</button>
+    </div>
+    <div id="rulesDetail" class="detail" hidden>
+      <ol id="rules" class="rules"></ol>
+      <p class="note">투자 권유가 아닙니다. 수익을 보장하지 않으며, 손실이 날 수 있습니다.</p>
+    </div>
   </section>
 </main>
 <div id="tip" class="tip" hidden></div>
