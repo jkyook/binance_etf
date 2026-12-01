@@ -847,6 +847,18 @@
     ctx.lineWidth = 2;
     values.forEach(function (v, i) { if (i === 0) ctx.moveTo(xOf(i), yOf(v)); else ctx.lineTo(xOf(i), yOf(v)); });
     ctx.stroke();
+    // 시작점 마커 + 「운용개시」
+    var x0 = xOf(0), y0 = yOf(values[0]);
+    ctx.fillStyle = colors.ink;
+    ctx.beginPath();
+    ctx.arc(x0, y0, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = colors.ink;
+    ctx.font = "11px sans-serif";
+    ctx.textAlign = "left";
+    var startLabelY = y0 - 10;
+    if (startLabelY < padT + 10) startLabelY = y0 + 14;
+    ctx.fillText("운용개시", x0 + 6, startLabelY);
     if (hoverIndex != null && values[hoverIndex] != null) {
       ctx.fillStyle = colors.ink;
       ctx.beginPath();
@@ -854,19 +866,21 @@
       ctx.fill();
     }
     ctx.fillStyle = colors.muted;
+    ctx.font = "11px sans-serif";
     ctx.textAlign = "left";
-    ctx.fillText(hist[0].t, padL, view.h - 6);
+    ctx.fillText("운용개시 · " + (book.start || hist[0].t || ""), padL, view.h - 6);
     ctx.textAlign = "right";
     ctx.fillText(hist[hist.length - 1].t, view.w - padR, view.h - 6);
     ctx.textAlign = "left";
     canvas.__hit = {
       kind: "line", padL: padL, padR: padR, padT: padT, padB: padB, n: values.length,
       tip: function (i) {
+        var when = (i === 0 ? "운용개시 · " : "") + hist[i].t;
         if (useMoney) {
-          return hist[i].t + "\n평가  " + usd(values[i], 2) + " USDT\n누적손익  " +
+          return when + "\n평가  " + usd(values[i], 2) + " USDT\n누적손익  " +
             usd(hist[i].net_usdt != null ? hist[i].net_usdt : (values[i] - zero), 2, true) + " USDT";
         }
-        return hist[i].t + "\n누적 수익률  " + pctFine(values[i]);
+        return when + "\n누적 수익률  " + pctFine(values[i]);
       }
     };
     canvas.__paint = function (i) { drawBookChart(book, i); };
