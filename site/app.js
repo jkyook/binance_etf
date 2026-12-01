@@ -1018,7 +1018,8 @@
     }
     [
       ["지금 투자", usd(p.gross_usdt, 2) + " USDT", pct(p.gross_pct, 0, false) + " 투자 중", ""],
-      ["손익", moneyLine(p.net_usdt, p.ret_base), pctFine(p.ret_base), signCls(p.net_usdt != null ? p.net_usdt : p.ret_base)],
+      ["손익", moneyLine(p.net_usdt, p.ret_base), "USDT", signCls(p.net_usdt != null ? p.net_usdt : p.ret_base)],
+      ["수익률", pctFine(p.ret_base), "기준금액 대비", signCls(p.ret_base)],
       ["계좌 잔고", usd(acc.wallet_usdt, 2) + " USDT", "주문가능 " + usd(acc.available, 2), ""]
     ].forEach(function (item) { kpis.appendChild(kpi(item[0], item[1], item[2], item[3])); });
     if (metricsHost) {
@@ -1090,20 +1091,20 @@
     var rows = [[
       cell("DREAM-ETF", { bold: true, cls: "name-emph" }),
       cell("실계좌", { bold: true }),
-      cell(pctFine(liveRet), { bold: true }),
       cell(liveNet == null ? "—" : usd(liveNet, 2, true) + " USDT", { bold: true }),
+      cell(pctFine(liveRet), { bold: true }),
       cell("—", { bold: true })
     ]].concat(peers.map(function (peer) {
       var gap = (peer.ret == null || liveRet == null) ? null : (liveRet - peer.ret);
       return [
         peer.code,
         peer.name || peer.code,
-        pctFine(peer.ret),
         peer.net_usdt == null ? "—" : usd(peer.net_usdt, 2, true) + " USDT",
+        pctFine(peer.ret),
         gap == null ? "—" : pctFine(gap)
       ];
     }));
-    fillTable("peerTbl", ["코드", "상품", "누적 수익", "손익(같은 기준)", "DREAM 대비"], rows, null, "peer-row");
+    fillTable("peerTbl", ["코드", "상품", "손익", "수익률", "DREAM 대비"], rows, null, "peer-row");
     if (note) {
       note.textContent = peers.length
         ? "운용개시(" + (book.start || "—") + ") 종가를 같은 기준금액으로 맞춰 비교합니다. " +
@@ -1132,13 +1133,14 @@
     function n2(v) { return v == null ? "—" : Number(v).toFixed(2); }
     if (asof) asof.textContent = (nd ? nd + "일 집계" : "") + (m.start ? " · " + m.start + "~" : "");
     [
-      ["누적 수익", pctFine(m.cum != null ? m.cum : p.ret_base), usd(p.net_usdt, 2, true) + " USDT", signCls(m.cum != null ? m.cum : p.ret_base)],
+      ["손익", usd(p.net_usdt, 2, true) + " USDT", "누적", signCls(p.net_usdt != null ? p.net_usdt : p.ret_base)],
+      ["수익률", pctFine(m.cum != null ? m.cum : p.ret_base), "기준금액 대비", signCls(m.cum != null ? m.cum : p.ret_base)],
       ["최악 손실", pct(m.maxdd, 2), "고점 대비", signCls(m.maxdd)],
-      ["샤프", later(m.sharpe, 20, n2), "연환산 · 무위험 0%", ""],
-      ["연환산 수익", later(m.cagr, 30, function (v) { return pct(v, 1); }), "일별 평가 기준", ""]
+      ["샤프", later(m.sharpe, 20, n2), "연환산 · 무위험 0%", ""]
     ].forEach(function (item) { kpis.appendChild(kpi(item[0], item[1], item[2], item[3])); });
     [
       ["운용 일수", nd + "일"],
+      ["연환산 수익", later(m.cagr, 30, function (v) { return pct(v, 1); })],
       ["흔들림(연)", later(m.vol, 20, function (v) { return pct(v, 1, false); })],
       ["소르티노", later(m.sortino, 20, n2)],
       ["승률", m.win_rate == null ? "—" : pct(m.win_rate, 0, false)],
