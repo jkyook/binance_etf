@@ -883,6 +883,57 @@
     ctx.lineWidth = 2.2;
     values.forEach(function (v, i) { if (i === 0) ctx.moveTo(xOf(i), yOf(v)); else ctx.lineTo(xOf(i), yOf(v)); });
     ctx.stroke();
+
+    function tsKey(text) {
+      return String(text || "").replace("T", " ").slice(0, 16);
+    }
+    function nearestIndex(time) {
+      var key = tsKey(time);
+      var best = 0;
+      for (var i = 0; i < hist.length; i++) {
+        if (tsKey(hist[i].t) <= key) best = i;
+        else break;
+      }
+      // 체결이 첫 평가보다 이르면 0, 마지막 이후면 끝
+      if (key < tsKey(hist[0].t)) return 0;
+      return best;
+    }
+    function drawTradeArrow(x, y, isBuy) {
+      var buyColor = colors.up || "#1a7f4b";
+      var sellColor = cssVar("--down", "#d64545");
+      ctx.fillStyle = isBuy ? buyColor : sellColor;
+      ctx.beginPath();
+      if (isBuy) {
+        // ▲ 매수: 선 아래에서 위를 가리킴
+        ctx.moveTo(x, y - 9);
+        ctx.lineTo(x - 5.5, y + 2);
+        ctx.lineTo(x + 5.5, y + 2);
+      } else {
+        // ▼ 매도: 선 위에서 아래를 가리킴
+        ctx.moveTo(x, y + 9);
+        ctx.lineTo(x - 5.5, y - 2);
+        ctx.lineTo(x + 5.5, y - 2);
+      }
+      ctx.closePath();
+      ctx.fill();
+    }
+    var fillsByIndex = {};
+    ((book && book.fills) || []).forEach(function (fill) {
+      var idx = nearestIndex(fill.time);
+      if (!fillsByIndex[idx]) fillsByIndex[idx] = [];
+      fillsByIndex[idx].push(fill);
+    });
+    Object.keys(fillsByIndex).forEach(function (key) {
+      var idx = Number(key);
+      var bundle = fillsByIndex[idx];
+      var x = xOf(idx);
+      var y = yOf(values[idx]);
+      var buys = bundle.filter(function (f) { return String(f.side || "").toUpperCase() === "BUY"; });
+      var sells = bundle.filter(function (f) { return String(f.side || "").toUpperCase() === "SELL"; });
+      if (buys.length) drawTradeArrow(x, y + 12, true);
+      if (sells.length) drawTradeArrow(x, y - 12, false);
+    });
+
     // 시작점 마커 + 「운용개시」
     var x0 = xOf(0), y0 = yOf(values[0]);
     ctx.fillStyle = colors.ink;
@@ -908,9 +959,11 @@
     ctx.textAlign = "right";
     ctx.fillText(hist[hist.length - 1].t, view.w - padR, view.h - 6);
     ctx.textAlign = "left";
-    legend("bookLegend", [{ name: "DREAM-ETF", color: values[values.length - 1] >= zero ? colors.up : cssVar("--down", "#d64545"), bold: true }].concat(
-      peerSeries.map(function (series) { return { name: series.code, color: series.color }; })
-    ));
+    legend("bookLegend", [
+      { name: "DREAM-ETF", color: values[values.length - 1] >= zero ? colors.up : cssVar("--down", "#d64545"), bold: true },
+      { name: "▲ 매수", color: colors.up || "#1a7f4b" },
+      { name: "▼ 매도", color: cssVar("--down", "#d64545") }
+    ].concat(peerSeries.map(function (series) { return { name: series.code, color: series.color }; })));
     canvas.__hit = {
       kind: "line", padL: padL, padR: padR, padT: padT, padB: padB, n: values.length,
       tip: function (i) {
@@ -930,6 +983,11 @@
             if (isFinite(v)) lines.push(series.code + "  " + pctFine(v));
           });
         }
+        (fillsByIndex[i] || []).forEach(function (fill) {
+          var side = String(fill.side || "").toUpperCase() === "BUY" ? "매수 ▲" : "매도 ▼";
+          var amt = fill.quote != null ? usd(fill.quote, 2) + " USDT" : "";
+          lines.push(side + " " + (fill.code || "") + (amt ? "  " + amt : ""));
+        });
         return lines.join("\n");
       }
     };
