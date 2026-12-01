@@ -850,7 +850,7 @@
       var pad = useMoney ? 0.25 : 0.0005;
       min -= pad; max += pad;
     }
-    var padL = useMoney ? 58 : 52, padR = 10, padT = 16, padB = 24;
+    var padL = useMoney ? 58 : 52, padR = 72, padT = 16, padB = 24;
     function xOf(i) { return padL + (view.w - padL - padR) * (i / (values.length - 1)); }
     function yOf(v) { return view.h - padB - (view.h - padT - padB) * ((v - min) / (max - min)); }
     function axisLabel(v) { return useMoney ? usd(v, 1) : pct(v, 2); }
@@ -908,11 +908,46 @@
       ctx.stroke();
       ctx.setLineDash([]);
     });
+    var dreamColor = values[values.length - 1] >= zero ? colors.up : cssVar("--down", "#d64545");
     ctx.beginPath();
-    ctx.strokeStyle = values[values.length - 1] >= zero ? colors.up : cssVar("--down", "#d64545");
+    ctx.strokeStyle = dreamColor;
     ctx.lineWidth = 2.2;
     values.forEach(function (v, i) { if (i === 0) ctx.moveTo(xOf(i), yOf(v)); else ctx.lineTo(xOf(i), yOf(v)); });
     ctx.stroke();
+
+    // 선 끝에 펀드명 표시 (겹치면 위아래로 살짝 분리)
+    var endLabels = [{ name: "DREAM-ETF", color: dreamColor, lineY: yOf(values[values.length - 1]), bold: true }].concat(
+      peerSeries.map(function (series) {
+        var last = series.values[series.values.length - 1];
+        return { name: series.code, color: series.color, lineY: yOf(last), bold: false };
+      })
+    );
+    endLabels.forEach(function (lab) { lab.y = lab.lineY; });
+    endLabels.sort(function (a, b) { return a.y - b.y; });
+    var labelGap = 13;
+    for (var li = 1; li < endLabels.length; li++) {
+      if (endLabels[li].y - endLabels[li - 1].y < labelGap) {
+        endLabels[li].y = endLabels[li - 1].y + labelGap;
+      }
+    }
+    for (var lj = endLabels.length - 2; lj >= 0; lj--) {
+      if (endLabels[lj + 1].y - endLabels[lj].y < labelGap) {
+        endLabels[lj].y = endLabels[lj + 1].y - labelGap;
+      }
+    }
+    var labelX = view.w - padR + 6;
+    var lastX = xOf(values.length - 1);
+    endLabels.forEach(function (lab) {
+      var y = Math.max(padT + 8, Math.min(view.h - padB - 4, lab.y));
+      ctx.fillStyle = lab.color;
+      ctx.beginPath();
+      ctx.arc(lastX, lab.lineY, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.font = (lab.bold ? "bold " : "") + "11px sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillStyle = lab.color;
+      ctx.fillText(lab.name, labelX, y + 4);
+    });
 
     function tsKey(text) {
       return String(text || "").replace("T", " ").slice(0, 16);
