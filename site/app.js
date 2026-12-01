@@ -907,7 +907,6 @@
       return usd(usdt, digits == null ? 2 : digits, true) + " USDT";
     }
     [
-      ["기준금액", usd(book.base, 0) + " USDT", "주문 계산 기준", ""],
       ["지금 투자", usd(p.gross_usdt, 2) + " USDT", pct(p.gross_pct, 0, false) + " 투자 중", ""],
       ["손익", moneyLine(p.net_usdt, p.ret_base), pctFine(p.ret_base), signCls(p.net_usdt != null ? p.net_usdt : p.ret_base)],
       ["계좌 잔고", usd(acc.wallet_usdt, 2) + " USDT", "주문가능 " + usd(acc.available, 2), ""]
@@ -951,8 +950,8 @@
         row.fee == null ? "—" : usd(row.fee, 4) + " USDT"
       ];
     }));
-    note.textContent = "기준금액 " + usd(book.base, 0) + " USDT로 비중을 주문합니다. 지금 " +
-      usd(p.gross_usdt, 2) + " USDT 투자 중 · 손익 " + usd(p.net_usdt, 2, true) + " USDT.";
+    note.textContent = "지금 " + usd(p.gross_usdt, 2) + " USDT 투자 중 · 손익 " +
+      usd(p.net_usdt, 2, true) + " USDT.";
   }
 
   var LIVE_ACTION = { order: "주문", skip: "건너뜀", halt: "멈춤", none: "—" };
@@ -984,7 +983,7 @@
     var reasons = live.rows.filter(function (row) { return row.reason; }).map(function (row) { return row.code + ": " + row.reason; });
     var baseOk = live.base_ok != null ? live.base_ok : live.wallet_ok;
     note.textContent = (live.halted ? live.halted + " " : "") +
-      (baseOk ? "" : "기준금액이 작아 일부 상품은 최소 주문(5 USDT)에 못 미칩니다. ") +
+      (baseOk ? "" : "여유금이 작아 일부 상품은 최소 주문(5 USDT)에 못 미칩니다. ") +
       (reasons.length ? reasons.join(" · ") : "");
     fillTable("liveTbl", ["상품", "목표", "실제", "처리", "사유"], live.rows.map(function (row) {
       return [
