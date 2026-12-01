@@ -214,22 +214,25 @@ def scale_weights(
     vols: Dict[str, float],
     corr: Optional[Dict[str, Dict[str, float]]] = None,
 ) -> Dict[str, float]:
-    """총노출 60%, 예상 변동성 10% 안으로 같은 비율씩 줄인 뒤 종목 25%를 자른다. 키우지는 않는다.
+    """총노출·예상 변동성·종목 한도 안으로 같은 비율씩 줄인다. 키우지는 않는다.
 
-    종목 한도를 먼저 자르면 합 100%인 구성에서 25%를 넘는 슬리브끼리 차이가 사라진다.
+    한도 값이 1.0(100%) 이상이면 해당 축약은 사실상 꺼진 것과 같다.
+    종목 한도를 먼저 자르면 합 100%인 구성에서 한도를 넘는 슬리브끼리 차이가 사라진다.
     """
     scaled = {key: weights.get(key, 0.0) for key in SLEEVE_ORDER}
     gross = sum(abs(value) for value in scaled.values())
-    if gross > GROSS_CAP and gross > 0:
+    if GROSS_CAP < 1.0 - 1e-12 and gross > GROSS_CAP and gross > 0:
         factor = GROSS_CAP / gross
         scaled = {key: value * factor for key, value in scaled.items()}
     vol = port_vol(scaled, vols, corr)
-    if vol > TARGET_VOL and vol > 0:
+    if TARGET_VOL < 1.0 - 1e-12 and vol > TARGET_VOL and vol > 0:
         factor = TARGET_VOL / vol
         scaled = {key: value * factor for key, value in scaled.items()}
-    scaled = {
-        key: max(-MAX_WEIGHT, min(MAX_WEIGHT, value)) for key, value in scaled.items()
-    }
+    if MAX_WEIGHT < 1.0 - 1e-12:
+        scaled = {
+            key: max(-MAX_WEIGHT, min(MAX_WEIGHT, value))
+            for key, value in scaled.items()
+        }
     return {key: (0.0 if abs(value) < DUST else value) for key, value in scaled.items()}
 
 

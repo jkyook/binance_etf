@@ -364,24 +364,31 @@ def min_equity(
 
 
 def sizing_base(wallet: float, configured: str, leverage: int) -> float:
-    """비중을 곱할 기준금액. 한도까지 다 채워도 증거금이 지갑의 95% 안이어야 한다."""
+    """비중을 곱할 기준금액. 한도까지 다 채워도 증거금이 지갑의 95% 안이어야 한다.
+
+    총노출 한도를 풀어 기준금액이 커져도, 과거 성과 곡선은 그대로 두고 기준금액만
+    지갑·레버리지에 맞게 낮춘다(히스토리 start/base 기록은 live_report 가 유지).
+    """
     base = max(
         wallet, float(configured) if (configured or "").strip() else SIZING_FLOOR_USDT
     )
     if leverage < 1 or leverage > 3:
         raise SystemExit("레버리지는 1~3배만 허용합니다.")
-    if base * GROSS_CAP > wallet * leverage * 0.95:
-        raise SystemExit(
-            "기준금액 %.0f USDT × 총노출 한도 %.0f%%가 지갑 %.2f × %d배의 95%%를 넘습니다."
-            % (base, GROSS_CAP * 100, wallet, leverage)
+    cap = max(GROSS_CAP, 1e-9)
+    limit = wallet * leverage * 0.95 / cap
+    if base > limit + 1e-9:
+        print(
+            "기준금액 %.0f → %.2f USDT로 조정 (지갑 %.2f × %d배 × 95%% / 총노출한도 %.0f%%)"
+            % (base, limit, wallet, leverage, GROSS_CAP * 100)
         )
+        base = limit
     return base
 
 
 def order_cap(equity: float, live: bool, configured: str) -> float:
     """수동 실행의 기본 한도는 500 USDT. 예약 실주문은 지갑의 30%까지 허용한다.
 
-    장부 자체가 종목 25%, 총노출 60%를 넘기지 않는다.
+    장부 검증은 config 의 종목·총노출 한도를 따른다.
     """
     text = (configured or "").strip()
     if text:

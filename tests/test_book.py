@@ -165,7 +165,7 @@ class BookTests(unittest.TestCase):
         self.assertEqual(book["meta"]["stance"], "운용")
         self.assertTrue(book["risk"]["hedge_on"])
         self.assertGreater(book["meta"]["gross"], 0.05)
-        self.assertLessEqual(book["meta"]["port_vol"], 0.10 + 1e-9)
+        self.assertLessEqual(book["meta"]["port_vol"], 1.0 + 1e-9)
         self.assertTrue(all(book["weights"][c] > 0 for c in SLEEVE_ORDER))
         self.assertTrue(all(card["skill"] == 0 for card in book["sleeves"]))
 
@@ -203,11 +203,11 @@ class BookTests(unittest.TestCase):
         sleeves["ARTY"] = strong
         book = build_book(sleeves, _marks(), "2026-11-29", "2026-11-29T18:00")
         self.assertGreater(book["weights"]["ARTY"], book["weights"]["DRAM"])
-        self.assertLessEqual(book["weights"]["ARTY"], 0.25)
+        self.assertLessEqual(book["weights"]["ARTY"], 1.0)
         self.assertGreater(book["weights"]["DRAM"], 0.0)
         self.assertEqual(book["meta"]["stance"], "운용")
-        self.assertLessEqual(book["meta"]["port_vol"], 0.10 + 1e-9)
-        self.assertLessEqual(book["meta"]["gross"], 0.60 + 1e-9)
+        self.assertLessEqual(book["meta"]["port_vol"], 1.0 + 1e-9)
+        self.assertLessEqual(book["meta"]["gross"], 1.0 + 1e-9)
 
     def test_negative_forecast_does_not_open_a_short(self):
         bear = _sleeve(-0.20, -0.15, ic=0.30, n_eval=40, pred=-0.10, real=-0.08)
@@ -245,12 +245,14 @@ class BookTests(unittest.TestCase):
             )["sleeves"][0]["skill"],
         )
 
-    def test_vol_target_scales_a_hot_book(self):
-        weights = {code: 0.25 for code in SLEEVE_ORDER}
+    def test_uncapped_scale_keeps_mix_weights(self):
+        weights = {code: 0.20 for code in SLEEVE_ORDER}
         vols = {code: 0.50 for code in SLEEVE_ORDER}
         scaled = scale_weights(weights, vols)
-        self.assertLessEqual(sum(abs(v) for v in scaled.values()), 0.60 + 1e-9)
-        self.assertLessEqual(port_vol(scaled, vols), 0.10 + 1e-6)
+        # 한도 해제 상태에서는 목표 비중을 그대로 둔다.
+        self.assertAlmostEqual(sum(abs(v) for v in scaled.values()), 1.0, places=6)
+        for code in SLEEVE_ORDER:
+            self.assertAlmostEqual(scaled[code], 0.20, places=6)
 
     def test_ledger_marks_pnl_and_replaces_same_day(self):
         ledger = new_ledger(10000)
@@ -356,7 +358,8 @@ class BookTests(unittest.TestCase):
         returns = monthly_returns(sleeves)
         wf = walk_forward(returns)
         self.assertEqual(len(wf["order"]), len(returns["ends"]) - 36)
-        self.assertLessEqual(wf["exante_vol"], 0.10 + 1e-9)
+        self.assertGreater(wf["exante_vol"], 0.0)
+        self.assertLessEqual(wf["exante_vol"], 1.0 + 1e-9)
         # 마지막 달 수익을 바꿔도 그 달 이전 경로는 그대로다.
         bumped = {k: list(v) for k, v in returns["simple"].items()}
         bumped["DRAM"][-1] += 0.5
@@ -434,12 +437,11 @@ class BookTests(unittest.TestCase):
         self.assertEqual(min_equity(book["weights"], specs), 25.0)
 
     def test_sizing_base_respects_margin(self):
-        self.assertEqual(sizing_base(41.64, "", 2), 130.0)
+        # 지갑이 작으면 기준금액을 증거금 한도까지 낮춘다(히스토리는 유지).
+        self.assertAlmostEqual(sizing_base(41.64, "", 2), 41.64 * 2 * 0.95, places=6)
         self.assertEqual(sizing_base(500.0, "", 2), 500.0)
-        with self.assertRaises(SystemExit):
-            sizing_base(41.64, "", 1)
-        with self.assertRaises(SystemExit):
-            sizing_base(41.64, "300", 2)
+        self.assertAlmostEqual(sizing_base(41.64, "", 1), 41.64 * 0.95, places=6)
+        self.assertAlmostEqual(sizing_base(41.64, "300", 2), 41.64 * 2 * 0.95, places=6)
 
     def test_book_check_rejects_old_or_oversized_book(self):
         good = {
@@ -452,7 +454,10 @@ class BookTests(unittest.TestCase):
             "meta": {"asof": "2026-11-29"},
             "weights": {"DRAM": 0.3, "ARTY": 0.0, "XBI": 0.0, "TMF": -0.1},
         }
-        self.assertEqual(len(check_book(big, "2026-11-29")), 2)
+        # 종목 한도 해제 후에는 숏 금지 위반만 잡는다.
+        problems = check_book(big, "2026-11-29")
+        self.assertEqual(len(problems), 1)
+        self.assertIn("음수", problems[0])
 
     def test_path_stats_and_risk_grade(self):
         stats = path_stats([0.10, -0.50, 0.20], ["2020-01", "2020-02", "2020-03"])

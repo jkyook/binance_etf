@@ -781,8 +781,8 @@
     say("가격 흔들림이 연 " + pct(vol, 0, false) + "로 " + size + "입니다. " + ORDER.length + "개 상품이 위험을 똑같이 나눠 지도록 맞추면 " +
       pct(card.base_weight, 0, false) + "에서 출발합니다.");
     if (Math.abs(card.weight || 0) >= 0.005) {
-      say("결론: " + ORDER.length + "개 상품 안에서 " + pct(card.mix_weight, 0, false) + ", 실제 계좌에는 " + pct(card.weight, 1, false) +
-        "를 담습니다. 나머지는 전체 흔들림을 연 10%로 맞추려고 현금으로 둡니다.", true);
+      say("결론: " + ORDER.length + "개 상품 안에서 " + pct(card.mix_weight, 0, false) + ", 실제 계좌에도 " + pct(card.weight, 1, false) +
+        "를 담습니다(목표 비중을 축소 없이 주문).", true);
     } else {
       say("결론: 이번에는 담지 않습니다.", true);
     }
@@ -1107,7 +1107,7 @@
     var meta = data.meta || {};
     document.getElementById("headline").textContent = meta.headline || "비중 없음";
     document.getElementById("summary").textContent = meta.summary ||
-      ("목표는 " + ORDER.length + "개 상품 비율, 실제 주문은 연 10% 흔들림에 맞게 줄인 값입니다.");
+      ("목표는 " + ORDER.length + "개 상품 비율이고, 실제 주문도 같은 비중을 씁니다.");
     document.getElementById("stanceNote").textContent =
       (meta.asof || "—") + " · " + orderMode(data.live);
 

@@ -36,10 +36,11 @@ HISTORY_START = "1990-01"
 HEDGE_CORR_FULL = -0.20
 HEDGE_CORR_ZERO = 0.10
 
-# 한도
-MAX_WEIGHT = 0.25
-GROSS_CAP = 0.60
-TARGET_VOL = 0.10
+# 한도 (2026-12-01: 총노출·종목·변동성 축소를 해제해 목표 비중을 그대로 주문)
+# MAX_WEIGHT/GROSS_CAP=1.0, TARGET_VOL=1.0 이면 사실상 한도 없음. 과거 실계좌·가상장부 히스토리는 이어진다.
+MAX_WEIGHT = 1.0
+GROSS_CAP = 1.0
+TARGET_VOL = 1.0
 DUST = 0.005
 # 목표와 현재 차이가 지갑의 1%p 미만이면 거래하지 않는다.
 REBALANCE_BAND = 0.01
@@ -60,7 +61,7 @@ CARRY_MIN = 0.0
 CARRY_MAX = 1.20
 
 # 실계좌 크기. 비중은 max(지갑, SIZING_FLOOR_USDT)에 곱한다. 선물이라 명목이 지갑보다 커질 수 있어
-# 기준금액 × 총노출 한도가 지갑 × 레버리지를 넘으면 주문하지 않는다.
+# 기준금액 × 총노출이 지갑 × 레버리지의 95%를 넘으면 기준금액만 낮춘다(성과 히스토리는 유지).
 SIZING_FLOOR_USDT = 130.0
 LIVE_LEVERAGE = 2
 
