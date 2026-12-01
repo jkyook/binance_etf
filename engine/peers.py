@@ -5,7 +5,8 @@
 - QQQ: 나스닥100 (기술·성장)
 - AOR: iShares Core Growth Allocation (주식·채권 혼합)
 
-가격은 Yahoo 일봉 수정주가. 운용개시일 종가=기준금액으로 맞춰 누적한다.
+가격은 Yahoo 1시간봉(프리·애프터 포함). 실계좌 history 시각(KST)에
+직전 시간봉을 맞춰 같은 기준금액으로 누적한다.
 """
 from __future__ import annotations
 
@@ -14,55 +15,62 @@ import os
 import time
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
+from pipeline.config import KST
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CACHE = os.path.join(ROOT, "data", "peers_daily.json")
+CACHE = os.path.join(ROOT, "data", "peers_hourly.json")
 
 PEERS = (
     {
         "code": "SPY",
         "symbol": "SPY",
         "name": "S&P500 ETF",
-        "note": "미국 대형주 대표 · 세계 최대급 규모",
+        "note": "미국 대형주 대표 · 세계 최대급 규모 · 1시간봉",
         "color": "#4f46e5",
     },
     {
         "code": "QQQ",
         "symbol": "QQQ",
         "name": "나스닥100 ETF",
-        "note": "기술·성장 대형 · ARTY·DRAM과 성격이 가깝다",
+        "note": "기술·성장 대형 · ARTY·DRAM과 성격이 가깝다 · 1시간봉",
         "color": "#0ea5e9",
     },
     {
         "code": "AOR",
         "symbol": "AOR",
         "name": "성장배분 ETF",
-        "note": "주식·채권 혼합 대규모 배분 펀드",
+        "note": "주식·채권 혼합 대규모 배분 펀드 · 1시간봉",
         "color": "#a855f7",
     },
 )
 
 
-def _parse_start(start: str) -> int:
-    """'YYYY-MM-DD HH:MM' 또는 ISO → UTC 초(여유 7일 앞)."""
+def _parse_start_ms(start: str) -> int:
+    """'YYYY-MM-DD HH:MM'(KST) → UTC epoch 초. 여유 3일 앞."""
     text = (start or "").replace("T", " ")[:16]
     try:
-        dt = datetime.strptime(text, "%Y-%m-%d %H:%M").replace(tzinfo=timezone.utc)
+        dt = datetime.strptime(text, "%Y-%m-%d %H:%M").replace(tzinfo=KST)
     except ValueError:
         try:
-            dt = datetime.strptime(text[:10], "%Y-%m-%d").replace(tzinfo=timezone.utc)
+            dt = datetime.strptime(text[:10], "%Y-%m-%d").replace(tzinfo=KST)
         except ValueError:
-            dt = datetime.now(timezone.utc)
-    return int(dt.timestamp()) - 7 * 86400
+            dt = datetime.now(KST)
+    return int((dt - timedelta(days=3)).astimezone(timezone.utc).timestamp())
 
 
-def _fetch_daily(symbol: str, period1: int) -> List[Tuple[str, float]]:
+def _fmt_kst(stamp: int) -> str:
+    return datetime.fromtimestamp(stamp, KST).strftime("%Y-%m-%d %H:%M")
+
+
+def _fetch_hourly(symbol: str, period1: int) -> List[Tuple[str, float]]:
+    """Yahoo 1시간봉. 프리/애프터 포함. (KST 시각, 종가)."""
     url = (
         "https://query1.finance.yahoo.com/v8/finance/chart/%s"
-        "?period1=%d&period2=%d&interval=1d"
-        % (urllib.parse.quote(symbol), period1, int(time.time()) + 86400)
+        "?period1=%d&period2=%d&interval=1h&includePrePost=true"
+        % (urllib.parse.quote(symbol), period1, int(time.time()) + 3600)
     )
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
     with urllib.request.urlopen(req, timeout=30) as res:
@@ -70,17 +78,18 @@ def _fetch_daily(symbol: str, period1: int) -> List[Tuple[str, float]]:
     result = (data.get("chart") or {}).get("result") or [None]
     result = result[0] or {}
     stamps = result.get("timestamp") or []
-    quote = ((result.get("indicators") or {}).get("adjclose") or [{}])[0]
-    closes = quote.get("adjclose")
-    if not closes:
-        closes = ((result.get("indicators") or {}).get("quote") or [{}])[0].get("close")
+    quote = ((result.get("indicators") or {}).get("quote") or [{}])[0]
+    closes = quote.get("close") or []
     out: List[Tuple[str, float]] = []
-    for stamp, close in zip(stamps, closes or []):
+    for stamp, close in zip(stamps, closes):
         if close is None or close <= 0:
             continue
-        day = datetime.fromtimestamp(stamp, timezone.utc).strftime("%Y-%m-%d")
-        out.append((day, float(close)))
-    return out
+        out.append((_fmt_kst(int(stamp)), float(close)))
+    # 같은 시각이 두 번 오면 뒤 값
+    merged: Dict[str, float] = {}
+    for when, price in out:
+        merged[when] = price
+    return sorted(merged.items())
 
 
 def _load_cache() -> Dict[str, Any]:
@@ -99,38 +108,40 @@ def _save_cache(payload: Dict[str, Any]) -> None:
 
 
 def load_peer_prices(
-    start: str, offline: bool = False, max_age_hours: float = 6.0
+    start: str, offline: bool = False, max_age_hours: float = 1.0
 ) -> Dict[str, List[Tuple[str, float]]]:
-    """심볼별 (날짜, 수정주가) 목록. 캐시 우선."""
-    period1 = _parse_start(start)
+    """심볼별 (KST 시각, 가격) 시간봉. 캐시 1시간."""
+    period1 = _parse_start_ms(start)
     cached = _load_cache()
     age = time.time() - float(cached.get("fetched_ts") or 0)
     same_start = (cached.get("start") or "")[:10] == (start or "")[:10]
     symbols = {row["code"]: row["symbol"] for row in PEERS}
+    interval_ok = (cached.get("interval") or "") == "1h"
     if (
         same_start
+        and interval_ok
         and (cached.get("symbols") or {}) == symbols
         and (offline or age < max_age_hours * 3600)
         and cached.get("levels")
     ):
         return {
-            code: [(d, float(p)) for d, p in rows]
+            code: [(str(t), float(p)) for t, p in rows]
             for code, rows in (cached.get("levels") or {}).items()
         }
-    if offline and cached.get("levels"):
+    if offline and cached.get("levels") and interval_ok:
         return {
-            code: [(d, float(p)) for d, p in rows]
+            code: [(str(t), float(p)) for t, p in rows]
             for code, rows in (cached.get("levels") or {}).items()
         }
     levels: Dict[str, List[Tuple[str, float]]] = {}
     try:
         for row in PEERS:
-            levels[row["code"]] = _fetch_daily(row["symbol"], period1)
+            levels[row["code"]] = _fetch_hourly(row["symbol"], period1)
     except Exception as exc:
-        print("peer ETF 다운로드 실패, 캐시 사용:", repr(exc)[:160])
+        print("peer ETF 시간봉 다운로드 실패, 캐시 사용:", repr(exc)[:160])
         if cached.get("levels"):
             return {
-                code: [(d, float(p)) for d, p in rows]
+                code: [(str(t), float(p)) for t, p in rows]
                 for code, rows in (cached.get("levels") or {}).items()
             }
         return {}
@@ -138,6 +149,7 @@ def load_peer_prices(
         {
             "fetched_ts": time.time(),
             "start": start,
+            "interval": "1h",
             "symbols": symbols,
             "levels": {code: rows for code, rows in levels.items()},
         }
@@ -145,25 +157,27 @@ def load_peer_prices(
     return levels
 
 
-def _day(text: str) -> str:
-    return (text or "")[:10]
+def _norm_ts(text: str) -> str:
+    """비교용으로 'YYYY-MM-DD HH:MM' 길이에 맞춘다."""
+    raw = (text or "").replace("T", " ")
+    return raw[:16] if len(raw) >= 16 else raw[:10] + " 00:00"
 
 
-def _anchor_price(rows: List[Tuple[str, float]], start_day: str) -> Optional[float]:
-    """운용개시 직전(또는 당일) 종가. 없으면 개시 이후 첫 종가."""
+def _anchor_price(rows: List[Tuple[str, float]], start_ts: str) -> Optional[float]:
+    """운용개시 직전(또는 당 시각) 가격. 없으면 이후 첫 봉."""
     before = None
-    for day, price in rows:
-        if day <= start_day:
+    for when, price in rows:
+        if when <= start_ts:
             before = price
         elif before is None:
             return price
     return before
 
 
-def _price_on_or_before(rows: List[Tuple[str, float]], day: str) -> Optional[float]:
+def _price_on_or_before(rows: List[Tuple[str, float]], ts: str) -> Optional[float]:
     pick = None
-    for d, price in rows:
-        if d <= day:
+    for when, price in rows:
+        if when <= ts:
             pick = price
         else:
             break
@@ -176,22 +190,22 @@ def build_peers(
     history: List[Dict[str, Any]],
     offline: bool = False,
 ) -> List[Dict[str, Any]]:
-    """live history 시각에 맞춰 기준금액 환산 곡선·누적수익률을 만든다."""
+    """live history 시각(KST)에 맞춰 기준금액 환산 곡선·누적수익률을 만든다."""
     if not start or base <= 0 or not history:
         return []
-    start_day = _day(start)
+    start_ts = _norm_ts(start)
     levels = load_peer_prices(start, offline=offline)
     out: List[Dict[str, Any]] = []
     for meta in PEERS:
         rows = levels.get(meta["code"]) or []
-        anchor = _anchor_price(rows, start_day)
+        anchor = _anchor_price(rows, start_ts)
         if not rows or not anchor or anchor <= 0:
             continue
         series = []
         last_px = anchor
         for point in history:
-            day = _day(point.get("t") or "")
-            px = _price_on_or_before(rows, day)
+            ts = _norm_ts(str(point.get("t") or ""))
+            px = _price_on_or_before(rows, ts)
             if px is None:
                 px = last_px
             else:
@@ -222,9 +236,11 @@ def build_peers(
                 "name": meta["name"],
                 "note": meta["note"],
                 "color": meta["color"],
+                "interval": "1h",
                 "ret": last["ret"],
                 "value_usdt": last["value_usdt"],
                 "net_usdt": last["net_usdt"],
+                "n_bars": len(rows),
                 "history": series,
             }
         )
