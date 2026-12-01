@@ -19,8 +19,8 @@
 </header>
 
 <main>
-  <nav class="sources" aria-label="상품별 분석 사이트">
-    <span class="sources-lab">분석 사이트</span>
+  <nav class="sources" aria-label="거래대상 상품">
+    <span class="sources-lab">거래대상 상품</span>
     <a href="https://dream-dram.vercel.app/" target="_blank" rel="noopener"><i style="background:#5b6cff"></i><b>DRAM</b><span>메모리</span></a>
     <a href="https://dream-arty.vercel.app/" target="_blank" rel="noopener"><i style="background:#2fcf91"></i><b>ARTY</b><span>AI·테크</span></a>
     <a href="https://dream-xbi.vercel.app/" target="_blank" rel="noopener"><i style="background:#f0b13a"></i><b>XBI</b><span>바이오</span></a>
@@ -28,36 +28,45 @@
     <a href="https://dream-tmf.vercel.app/" target="_blank" rel="noopener"><i style="background:#ff6b6b"></i><b>TMF</b><span>장기채 3배</span></a>
   </nav>
 
-  <section class="intro">
-    <div class="eyebrow">DRAM · ARTY · XBI · XLE · TMF · 바이낸스 실계좌</div>
-    <h1>매일 분석하고, 규칙대로 자동 주문하는 ETF 포트폴리오</h1>
-    <p class="lead">아침엔 클로드가 다섯 상품 업황을 갱신하고, 저녁엔 규칙이 비중을 잡아 바이낸스에 주문합니다. 손익은 매시간 공개됩니다.</p>
-    <ol class="flow">
-      <li><b>아침</b><span>분석</span><em>상품별 사이트 갱신</em></li>
-      <li><b>19:30</b><span>비중</span><em>위험 나눔 + 전망 조정</em></li>
-      <li><b>19:30</b><span>주문</span><em>차이만 주문</em></li>
-      <li><b>매시</b><span>공개</span><em>잔고·손익 집계</em></li>
-    </ol>
-    <p class="note" id="stanceNote"></p>
+  <section class="card">
+    <div class="card-head intro-head">
+      <div class="intro-title">
+        <h2>운영 구조</h2>
+        <div class="intro-blurb">
+          <div class="eyebrow">DRAM · ARTY · XBI · XLE · TMF · 바이낸스 실계좌</div>
+          <p class="intro-tagline">매일 분석하고, 규칙대로 자동 주문하는 ETF 포트폴리오</p>
+          <p class="intro-lead">아침엔 클로드가 다섯 상품 업황을 갱신하고,<br>저녁엔 규칙이 비중을 잡아 바이낸스에 주문합니다. 손익은 매시간 공개됩니다.</p>
+        </div>
+      </div>
+      <button type="button" class="btn-ghost" data-detail="introDetail" data-label="보기" aria-expanded="false">보기</button>
+    </div>
+    <div id="introDetail" class="detail intro" hidden>
+      <ol class="flow">
+        <li><b>아침</b><span>분석</span><em>상품별 사이트 갱신</em></li>
+        <li><b>19:30</b><span>비중</span><em>위험 나눔 + 전망 조정</em></li>
+        <li><b>19:30</b><span>주문</span><em>차이만 주문</em></li>
+        <li><b>매시</b><span>공개</span><em>잔고·손익 집계</em></li>
+      </ol>
+      <p class="note" id="stanceNote"></p>
+    </div>
   </section>
 
   <section class="card">
     <div class="card-head">
-      <h2>실계좌</h2>
+      <h2>계좌현황</h2>
       <div class="head-actions">
         <span class="muted" id="bookAsOf"></span>
         <button type="button" class="btn-ghost" data-detail="bookDetail" data-label="상세" aria-expanded="false">상세</button>
       </div>
     </div>
     <div class="kpi-row kpi-row-4" id="bookKpis"></div>
-    <div class="chart-box mid book-chart"><canvas id="bookChart"></canvas><span id="bookPulse" class="book-pulse" hidden></span></div>
+    <div class="chart-box mid book-chart">
+      <canvas id="bookChart"></canvas>
+      <span id="bookPulse" class="book-pulse" hidden></span>
+      <div id="bookTradeMarks" class="trade-marks"></div>
+    </div>
     <div class="legend" id="bookLegend"></div>
-    <h3>대형 펀드와 비교 <span class="muted">운용개시부터 · 같은 기준금액</span></h3>
-    <div class="table-wrap"><table class="tbl" id="peerTbl"></table></div>
-    <p class="note" id="peerNote"></p>
-    <h3>지금 보유</h3>
-    <div class="table-wrap"><table class="tbl" id="posTbl"></table></div>
-    <p class="note" id="bookNote"></p>
+    <p class="note">▲매수 · ▼매도 버튼을 누르면, 그때 왜 바꿨는지 쉬운 말로 보여 줍니다.</p>
     <div id="bookDetail" class="detail" hidden>
       <div class="statgrid" id="bookMetrics"></div>
       <h3>체결</h3>
@@ -67,30 +76,27 @@
 
   <section class="card">
     <div class="card-head">
-      <h2>운용 성과</h2>
-      <span class="muted" id="perfAsOf"></span>
+      <h2>대형 펀드와 비교 <span class="muted">운용개시부터 · 같은 기준금액</span></h2>
+      <button type="button" class="btn-ghost" data-detail="peerDetail" data-label="보기" aria-expanded="false">보기</button>
     </div>
-    <div class="kpi-row kpi-row-4" id="perfKpis"></div>
-    <div class="statgrid statgrid-wide" id="perfStats"></div>
-    <p class="note" id="perfNote"></p>
+    <div id="peerDetail" class="detail" hidden>
+      <div class="table-wrap"><table class="tbl" id="peerTbl"></table></div>
+      <p class="note" id="peerNote"></p>
+    </div>
   </section>
 
   <section class="card">
     <div class="card-head">
-      <h2>오늘 주문</h2>
+      <h2>운용 성과 지표</h2>
       <div class="head-actions">
-        <span class="muted" id="liveAsOf"></span>
-        <button type="button" class="btn-ghost" data-detail="liveDetail" aria-expanded="false">상세</button>
+        <span class="muted" id="perfAsOf"></span>
+        <button type="button" class="btn-ghost" data-detail="perfDetail" data-label="보기" aria-expanded="false">보기</button>
       </div>
     </div>
-    <div class="live-grid">
-      <div class="statgrid" id="liveStats"></div>
-      <div class="chart-box mid"><canvas id="liveBars"></canvas></div>
-    </div>
-    <div class="legend" id="liveLegend"></div>
-    <p class="note" id="liveNote"></p>
-    <div id="liveDetail" class="detail" hidden>
-      <div class="table-wrap"><table class="tbl" id="liveTbl"></table></div>
+    <div id="perfDetail" class="detail" hidden>
+      <div class="kpi-row kpi-row-4" id="perfKpis"></div>
+      <div class="statgrid statgrid-wide" id="perfStats"></div>
+      <p class="note" id="perfNote"></p>
     </div>
   </section>
 
@@ -135,24 +141,85 @@
 
   <section class="card">
     <div class="card-head">
-      <h2>비중 계산</h2>
-      <button type="button" class="btn-ghost" data-detail="allocDetail" aria-expanded="false">숫자 표</button>
+      <h2>세부내역</h2>
+      <button type="button" class="btn-ghost" data-detail="posDetail" data-label="보기" aria-expanded="false">보기</button>
     </div>
-    <p class="note">위험을 비슷하게 나눈 뒤 전망으로 조정한 목표 비중을 그대로 주문합니다.</p>
-    <div class="chart-grid">
-      <div>
-        <h3>비중</h3>
-        <div class="chart-box mid"><canvas id="mixBars"></canvas></div>
-        <div class="legend" id="mixLegend"></div>
-      </div>
-      <div>
-        <h3>조정</h3>
-        <div class="chart-box mid"><canvas id="multBars"></canvas></div>
-        <div class="legend" id="multLegend"></div>
+    <div id="posDetail" class="detail" hidden>
+      <div class="table-wrap"><table class="tbl" id="posTbl"></table></div>
+      <p class="note" id="bookNote"></p>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>오늘 주문</h2>
+      <div class="head-actions">
+        <span class="muted" id="liveAsOf"></span>
+        <button type="button" class="btn-ghost" data-detail="liveDetail" data-label="보기" aria-expanded="false">보기</button>
       </div>
     </div>
-    <p class="note" id="hedgeNote"></p>
+    <div id="liveDetail" class="detail" hidden>
+      <div class="live-grid">
+        <div class="statgrid" id="liveStats"></div>
+        <div class="chart-box mid"><canvas id="liveBars"></canvas></div>
+      </div>
+      <div class="legend" id="liveLegend"></div>
+      <p class="note" id="liveNote"></p>
+      <div class="table-wrap"><table class="tbl" id="liveTbl"></table></div>
+    </div>
+  </section>
+
+  <section class="card" id="reviewCard">
+    <div class="card-head">
+      <h2>전망 검증 · 종합 판단</h2>
+      <div class="head-actions">
+        <span class="muted" id="reviewAsOf"></span>
+        <button type="button" class="btn-ghost" data-detail="reviewDetail" data-label="근거 보기" aria-expanded="false">근거 보기</button>
+      </div>
+    </div>
+    <p class="note">상품 사이트의 전망을 그대로 비중에 쓰지 않고 두 번 거릅니다. ① <b>기록 검증</b>: 사이트 전망이 과거 재현(백테스트)과 실전에서 얼마나 맞았는지 채점해 전망 반영 비율을 정합니다. ② <b>독립 종합 판단</b>: 다섯 분석을 비판적으로 검토하는 별도 분석(매일 18:30, 사실 확인 포함)이 상품별 가감 배수를 냅니다. 판단 자체도 기록으로 채점해 반영 강도를 정합니다.</p>
+    <div class="review-head">
+      <h3 id="reviewHeadline"></h3>
+      <p id="reviewSummary"></p>
+      <p class="note" id="reviewVerdict"></p>
+    </div>
+    <div class="table-wrap"><table class="tbl" id="reviewTbl"></table></div>
+    <p class="note" id="reviewWeight"></p>
+    <h3>기록 검증</h3>
+    <div class="table-wrap"><table class="tbl" id="trackTbl"></table></div>
+    <p class="note" id="trackNote"></p>
+    <div id="reviewDetail" class="detail" hidden>
+      <div class="split2">
+        <div><h3>사이트 간 교차 점검</h3><ul class="plain" id="crossList"></ul></div>
+        <div><h3>포트폴리오 위험</h3><ul class="plain" id="pfRisk"></ul></div>
+      </div>
+      <h3>상품별 비판과 사실 확인</h3>
+      <div class="review-sleeves" id="reviewSleeves"></div>
+      <h3>다음 확인할 일정</h3>
+      <ul class="plain" id="reviewWatch"></ul>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>비중 계산 방식</h2>
+      <button type="button" class="btn-ghost" data-detail="allocDetail" data-label="보기" aria-expanded="false">보기</button>
+    </div>
     <div id="allocDetail" class="detail" hidden>
+      <p class="note">위험을 비슷하게 나눈 뒤 전망으로 조정한 목표 비중을 그대로 주문합니다.</p>
+      <div class="chart-grid">
+        <div>
+          <h3>비중</h3>
+          <div class="chart-box mid"><canvas id="mixBars"></canvas></div>
+          <div class="legend" id="mixLegend"></div>
+        </div>
+        <div>
+          <h3>조정</h3>
+          <div class="chart-box mid"><canvas id="multBars"></canvas></div>
+          <div class="legend" id="multLegend"></div>
+        </div>
+      </div>
+      <p class="note" id="hedgeNote"></p>
       <div class="table-wrap"><table class="tbl" id="riskTbl"></table></div>
     </div>
   </section>
@@ -171,11 +238,11 @@
         <div class="chart-box mid"><canvas id="retBars"></canvas></div>
       </div>
       <div>
-        <h3>흔들림</h3>
+        <h3>변동성</h3>
         <div class="chart-box mid"><canvas id="sleeveVol"></canvas></div>
       </div>
       <div>
-        <h3>같이 움직임</h3>
+        <h3>상관관계</h3>
         <div id="heat" class="heat small"></div>
       </div>
     </div>
@@ -186,7 +253,7 @@
   </section>
 
   <section>
-    <div class="card-head" style="margin-bottom:4px"><h2>상품별 검토</h2></div>
+    <div class="card-head" style="margin-bottom:4px"><h2>상품별 분석</h2></div>
     <p class="note" style="margin:0 0 12px">왜 담았는지 한 줄로. 「자세한 근거」에 숫자가 있습니다.</p>
     <div class="cards" id="cards"></div>
   </section>
@@ -196,39 +263,39 @@
       <h2>과거 검증</h2>
       <div class="head-actions">
         <span class="muted" id="factAsOf"></span>
-        <button type="button" class="btn-ghost" data-detail="factDetail" aria-expanded="false">상세</button>
+        <button type="button" class="btn-ghost" data-detail="factDetail" data-label="보기" aria-expanded="false">보기</button>
       </div>
     </div>
-    <p class="note">매달 그때까지 알던 자료만으로 비중을 다시 잡았다면 어땠는지입니다.</p>
-    <h3>누적 성과</h3>
-    <div class="chart-box tall"><canvas id="wealth"></canvas></div>
-    <div class="legend" id="wealthLegend"></div>
-    <div class="chart-grid">
-      <div>
-        <h3>최근</h3>
-        <div class="chart-box mid"><canvas id="recent"></canvas></div>
-        <div class="legend" id="recentLegend"></div>
-      </div>
-      <div>
-        <h3>장기</h3>
-        <div class="chart-box mid"><canvas id="longrun"></canvas></div>
-        <div class="legend" id="longLegend"></div>
-      </div>
-    </div>
-    <div class="chart-grid">
-      <div>
-        <h3>예상 수익</h3>
-        <div class="chart-box mid"><canvas id="expect"></canvas></div>
-        <div class="legend" id="expectLegend"></div>
-      </div>
-      <div>
-        <h3>예상 흔들림</h3>
-        <div class="chart-box mid"><canvas id="volChart"></canvas></div>
-        <div class="legend" id="volLegend"></div>
-      </div>
-    </div>
-    <p class="note" id="factNote"></p>
     <div id="factDetail" class="detail" hidden>
+      <p class="note">매달 그때까지 알던 자료만으로 비중을 다시 잡았다면 어땠는지입니다.</p>
+      <h3>누적 성과</h3>
+      <div class="chart-box tall"><canvas id="wealth"></canvas></div>
+      <div class="legend" id="wealthLegend"></div>
+      <div class="chart-grid">
+        <div>
+          <h3>최근</h3>
+          <div class="chart-box mid"><canvas id="recent"></canvas></div>
+          <div class="legend" id="recentLegend"></div>
+        </div>
+        <div>
+          <h3>장기</h3>
+          <div class="chart-box mid"><canvas id="longrun"></canvas></div>
+          <div class="legend" id="longLegend"></div>
+        </div>
+      </div>
+      <div class="chart-grid">
+        <div>
+          <h3>예상 수익</h3>
+          <div class="chart-box mid"><canvas id="expect"></canvas></div>
+          <div class="legend" id="expectLegend"></div>
+        </div>
+        <div>
+          <h3>예상 흔들림</h3>
+          <div class="chart-box mid"><canvas id="volChart"></canvas></div>
+          <div class="legend" id="volLegend"></div>
+        </div>
+      </div>
+      <p class="note" id="factNote"></p>
       <div class="split2" id="factBooks"></div>
       <h3>시장 지수와 비교</h3>
       <div class="table-wrap"><table class="tbl" id="factProxy"></table></div>
@@ -248,7 +315,7 @@
       </div>
     </div>
     <div id="daysDetail" class="detail" hidden>
-      <p class="note">가상 10,000 USDT 기록입니다. 진짜 손익은 위 「실계좌」를 보세요.</p>
+      <p class="note">가상 10,000 USDT 기록입니다. 진짜 손익은 위 「계좌현황」을 보세요.</p>
       <div class="chart-box"><canvas id="eq"></canvas></div>
       <div class="table-wrap"><table class="tbl" id="days"></table></div>
     </div>
@@ -266,6 +333,16 @@
   </section>
 </main>
 <div id="tip" class="tip" hidden></div>
+<div id="tradeWhy" class="modal" hidden>
+  <div class="modal-backdrop" data-close="tradeWhy"></div>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="tradeWhyTitle">
+    <div class="modal-head">
+      <h3 id="tradeWhyTitle">왜 바꿨나요?</h3>
+      <button type="button" class="modal-close" data-close="tradeWhy" aria-label="닫기">×</button>
+    </div>
+    <div id="tradeWhyBody" class="modal-body"></div>
+  </div>
+</div>
 <script src="app.js"></script>
 </body>
 </html>

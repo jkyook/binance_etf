@@ -32,6 +32,8 @@ from engine.rebalance import (  # noqa: E402
 )
 from pipeline.config import KST, LIVE_LEVERAGE, SLEEVE_ORDER, SYMBOLS  # noqa: E402
 
+# SYMBOLS: 체결 사유를 state/live 일자 기록과 맞출 때 사용
+
 BOOK_STATE = os.path.join(ROOT, "state", "live_book.json")
 BOOK_FULL = os.path.join(ROOT, "state", "live_book_full.json")  # 금액 포함 원본(비공개)
 BOOK_PUBLIC = os.path.join(ROOT, "state", "live_book_public.json")  # 비율만(공개 파일에 들어감)
@@ -276,6 +278,251 @@ def _ratio(num: float, den: float) -> Optional[float]:
     return (num / den) if den and den > 0 else None
 
 
+def _load_live_day(day: str) -> Dict[str, Any]:
+    path = os.path.join(ROOT, "state", "live", day + ".json")
+    if not os.path.exists(path):
+        return {}
+    with open(path, "r", encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+SECTOR_LABEL = {
+    "DRAM": "메모리",
+    "ARTY": "AI·테크",
+    "XBI": "바이오",
+    "XLE": "에너지",
+    "TMF": "장기국채",
+}
+
+
+def _sleeve_cards_from(path: str) -> Dict[str, Dict[str, Any]]:
+    if not path or not os.path.exists(path):
+        return {}
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            book = json.load(handle)
+    except Exception:
+        return {}
+    return {str(card.get("code")): card for card in (book.get("sleeves") or [])}
+
+
+def _load_sleeve_map(day: Optional[str] = None) -> Dict[str, Dict[str, Any]]:
+    """체결일 스냅샷을 우선하고, 없으면 최신 장부 카드를 쓴다."""
+    if day:
+        snap = os.path.join(SNAPSHOT_DIR, day + ".json")
+        cards = _sleeve_cards_from(snap)
+        if cards:
+            return cards
+    return _sleeve_cards_from(BOOK_PATH)
+
+
+def _plain_clip(text: Any, limit: int = 120) -> str:
+    """긴 문장을 평이하게 잘라 낸다(전문 메모·수식 문장 제외용)."""
+    cleaned = " ".join(str(text or "").split()).strip()
+    if not cleaned:
+        return ""
+    if len(cleaned) <= limit:
+        return cleaned
+    cut = cleaned[:limit]
+    for sep in ("다. ", "요. ", ". ", " — ", " – "):
+        idx = cut.rfind(sep)
+        if idx >= 36:
+            return cut[: idx + len(sep)].rstrip()
+    return cut.rstrip(" ,;:·") + "…"
+
+
+def _soften_regime(text: str) -> str:
+    """괄호·슬래시가 많은 국면 문구를 짧게 읽히게 한다."""
+    cleaned = _plain_clip(text, 80)
+    if "(" in cleaned:
+        cleaned = cleaned.split("(", 1)[0].strip(" ·,-")
+    return cleaned
+
+
+def _weight_txt(sleeve: Dict[str, Any]) -> str:
+    try:
+        w = float(sleeve.get("weight"))
+    except (TypeError, ValueError):
+        return ""
+    if w < 0:
+        return ""
+    return "약 %.0f%%" % (w * 100.0)
+
+
+def _action_kind(is_buy: bool, order: Dict[str, Any]) -> str:
+    """new / add / cut / exit."""
+    try:
+        cur_f = (
+            float(order["current_qty"])
+            if order.get("current_qty") is not None
+            else None
+        )
+        tgt_f = (
+            float(order["target_qty"]) if order.get("target_qty") is not None else None
+        )
+    except (TypeError, ValueError):
+        cur_f, tgt_f = None, None
+    if is_buy:
+        if cur_f is not None and abs(cur_f) < 1e-12:
+            return "new"
+        return "add"
+    if tgt_f is not None and abs(tgt_f) < 1e-12:
+        return "exit"
+    return "cut"
+
+
+def _fill_action_line(code: str, kind: str, sleeve: Dict[str, Any]) -> str:
+    sector = SECTOR_LABEL.get(code, code)
+    w_txt = _weight_txt(sleeve)
+    w_bit = (" (목표 비중 %s)" % w_txt) if w_txt else ""
+    if kind == "new":
+        return "%s(%s)를 새로 편입했습니다%s." % (sector, code, w_bit)
+    if kind == "add":
+        return "%s(%s) 비중을 늘렸습니다%s." % (sector, code, w_bit)
+    if kind == "exit":
+        return "%s(%s)를 전량 정리했습니다." % (sector, code)
+    return "%s(%s) 비중을 줄였습니다%s." % (sector, code, w_bit)
+
+
+def _reason_prefix(kind: str) -> str:
+    if kind == "new":
+        return "편입 이유"
+    if kind == "add":
+        return "비중을 늘린 이유"
+    if kind == "exit":
+        return "정리한 이유"
+    return "비중을 줄인 이유"
+
+
+def _outlook_line(sleeve: Dict[str, Any]) -> str:
+    """기대 수익·비중 조정을 쉬운 한 줄로."""
+    bits: List[str] = []
+    try:
+        exp12 = float(sleeve["exp12"]) if sleeve.get("exp12") is not None else None
+    except (TypeError, ValueError):
+        exp12 = None
+    if exp12 is not None:
+        bits.append("12개월 기대 수익 약 %+.0f%%" % (exp12 * 100.0))
+    try:
+        tilt = float(sleeve.get("tilt") or 1.0)
+    except (TypeError, ValueError):
+        tilt = 1.0
+    if tilt >= 1.15:
+        bits.append("전망이 좋아 기본 비중보다 더 담음")
+    elif tilt <= 0.85:
+        bits.append("전망이 보수적이라 기본 비중보다 덜 담음")
+    if not bits:
+        return ""
+    return "판단 기준: " + ", ".join(bits) + "."
+
+
+def _fill_why(
+    fill: Dict[str, Any], order: Dict[str, Any], sleeve: Dict[str, Any]
+) -> str:
+    """체결 사유: 무엇을 했는지 + 명확한 편입/조정 이유 + 시장 분위기."""
+    code = str(fill.get("code") or "")
+    is_buy = str(fill.get("side") or "").upper() == "BUY"
+    kind = _action_kind(is_buy, order)
+    lines: List[str] = [_fill_action_line(code, kind, sleeve)]
+
+    headline = _plain_clip((sleeve or {}).get("headline"), 110)
+    if headline:
+        # 문장 끝이 아니면 마침표를 붙인다.
+        tip = (
+            headline if headline.endswith((".", "다", "요", "음", "함")) else headline + "."
+        )
+        lines.append("%s: %s" % (_reason_prefix(kind), tip))
+    elif sleeve.get("blocked"):
+        lines.append(
+            "%s: %s" % (_reason_prefix(kind), _plain_clip(sleeve.get("blocked"), 120))
+        )
+    else:
+        lines.append(
+            "%s: 그날 포트폴리오 목표에 %s(%s) 자리를 두기로 한 결정입니다."
+            % (_reason_prefix(kind), SECTOR_LABEL.get(code, code), code)
+        )
+
+    outlook = _outlook_line(sleeve or {})
+    if outlook:
+        lines.append(outlook)
+
+    regime = _soften_regime(str((sleeve or {}).get("regime") or ""))
+    if regime:
+        lines.append("그때 시장 분위기: " + regime + ".")
+
+    raw_note = str(order.get("note") or "").strip()
+    jargon = ("밴드", "IC", "앙상블", "샤프", "펀딩", "USDT")
+    if raw_note and not any(token in raw_note for token in jargon):
+        lines.append(_plain_clip(raw_note, 100))
+
+    seen = set()
+    out: List[str] = []
+    for line in lines:
+        key = line.strip()
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        out.append(key)
+    return "\n\n".join(out)
+
+
+def _match_order(live_day: Dict[str, Any], symbol: str, side: str) -> Dict[str, Any]:
+    orders = [o for o in (live_day.get("orders") or []) if o.get("symbol") == symbol]
+    side_u = str(side or "").upper()
+    for order in orders:
+        if (
+            order.get("action") == "order"
+            and str(order.get("side") or "").upper() == side_u
+        ):
+            return order
+    for order in orders:
+        if order.get("action") == "order":
+            return order
+    return orders[0] if orders else {}
+
+
+def _public_fills(
+    report: Dict[str, Any], base: float, of_base, money
+) -> List[Dict[str, Any]]:
+    day_cache: Dict[str, Dict[str, Any]] = {}
+    sleeve_cache: Dict[str, Dict[str, Dict[str, Any]]] = {}
+    out: List[Dict[str, Any]] = []
+    for row in report.get("fills") or []:
+        day = str(row.get("time") or "")[:10]
+        if day not in day_cache:
+            day_cache[day] = _load_live_day(day)
+        if day not in sleeve_cache:
+            sleeve_cache[day] = _load_sleeve_map(day)
+        live_day = day_cache[day]
+        code = str(row.get("code") or "")
+        symbol = SYMBOLS.get(code, "")
+        order = _match_order(live_day, symbol, str(row.get("side") or ""))
+        sleeve = sleeve_cache[day].get(code) or {}
+        out.append(
+            {
+                "time": row.get("time"),
+                "code": row.get("code"),
+                "side": row.get("side"),
+                "qty": money(row.get("qty")),
+                "price": row.get("price"),
+                "quote": money(row.get("quote")),
+                "weight": of_base(row.get("quote")),
+                "fee": money(row.get("fee")),
+                "fee_bp": (_f(row.get("fee")) / _f(row.get("quote")) * 1e4)
+                if _f(row.get("quote")) > 0
+                else None,
+                "realized": of_base(row.get("realized")),
+                "realized_usdt": money(row.get("realized")),
+                "maker": row.get("maker"),
+                "why": _fill_why(row, order, sleeve),
+                "target_qty": order.get("target_qty"),
+                "current_qty": order.get("current_qty"),
+                "reason_code": order.get("reason_code") or "",
+            }
+        )
+    return out
+
+
 def public_view(report: Dict[str, Any]) -> Dict[str, Any]:
     """공개 사이트용. 투자금액·손익(USDT)은 보여 주고, 주문번호만 뺀다."""
     base = float(report.get("base") or 0)
@@ -344,25 +591,7 @@ def public_view(report: Dict[str, Any]) -> Dict[str, Any]:
             }
             for row in report.get("positions") or []
         ],
-        "fills": [
-            {
-                "time": row.get("time"),
-                "code": row.get("code"),
-                "side": row.get("side"),
-                "qty": money(row.get("qty")),
-                "price": row.get("price"),
-                "quote": money(row.get("quote")),
-                "weight": of_base(row.get("quote")),
-                "fee": money(row.get("fee")),
-                "fee_bp": (_f(row.get("fee")) / _f(row.get("quote")) * 1e4)
-                if _f(row.get("quote")) > 0
-                else None,
-                "realized": of_base(row.get("realized")),
-                "realized_usdt": money(row.get("realized")),
-                "maker": row.get("maker"),
-            }
-            for row in report.get("fills") or []
-        ],
+        "fills": _public_fills(report, base, of_base, money),
         "metrics": report.get("metrics") or {},
         "history": [
             {

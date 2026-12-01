@@ -23,6 +23,8 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 from pipeline.proxy import load_proxy  # noqa: E402
+from pipeline.review import load_review  # noqa: E402
+from pipeline.track import build_track  # noqa: E402
 from pipeline.book import (  # noqa: E402
     KST,
     SLEEVE_ORDER,
@@ -310,6 +312,8 @@ def run(offline: bool) -> Dict[str, Any]:
         asof,
         now.isoformat(timespec="minutes"),
         proxy=load_proxy(offline),
+        track=build_track(offline),
+        review=load_review(asof),
     )
     mark_prices = {
         code: float((marks.get(code) or {}).get("mark") or 0)

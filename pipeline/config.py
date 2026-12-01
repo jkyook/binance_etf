@@ -50,6 +50,15 @@ TILT_FULL_SCORE = 0.08
 TILT_MIN = 0.40
 TILT_MAX = 1.60
 LIVE_FULL_N = 20
+
+# 독립 종합 판단(data/review, 18:30 클로드). 위험균등 비중에 곱하는 가감 배수의 범위와 반영 강도.
+# 판단 자체의 실전 기록이 쌓이기 전에는 절반만 반영한다(1.2 → 1.1). 기록상 순위 IC 가 0 이하면 반영하지 않는다.
+REVIEW_MIN = 0.60
+REVIEW_MAX = 1.30
+REVIEW_WEIGHT = 0.50
+REVIEW_FULL_N = 12
+# 사이트 전망 실전 채점(pipeline/track.py) 기준 기간(거래일). 1개월.
+TRACK_H = 21
 STALE_DAYS = 3
 
 # 펀딩. 위험균등은 상품들의 샤프가 같다고 보는 배분이라, 펀딩을 그 가정 샤프에서 뺀다.

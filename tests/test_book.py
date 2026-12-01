@@ -596,5 +596,62 @@ class BookTests(unittest.TestCase):
         self.assertEqual(view["history"][0]["value_usdt"], 130.19)
 
 
+    def test_track_scores_matured_forecasts(self):
+        from pipeline.track import evaluate
+
+        days = ["2026-01-%02d" % d for d in range(1, 32)] + ["2026-02-%02d" % d for d in range(1, 29)]
+        prices = {code: {day: 100.0 * (1.0 + 0.002 * i) for i, day in enumerate(days)} for code in SLEEVE_ORDER}
+        rows = [
+            {"date": "2026-01-01", "base_date": "2026-01-01", "code": code, "price": 100.0, "mu": 0.1 if code != "TMF" else -0.1,
+             "exp6": 0.05, "exp12": 0.1, "vol": 0.3, "p10_6": None, "p90_6": None, "p10_12": None, "p90_12": None, "score": 0.5}
+            for code in SLEEVE_ORDER
+        ]
+        out = evaluate(rows, prices)
+        week = out["by_code"]["DRAM"]["5"]
+        self.assertEqual(week["n"], 1)
+        self.assertEqual(week["hit"], 1.0)
+        self.assertEqual(out["by_code"]["TMF"]["5"]["hit"], 0.0)
+        self.assertEqual(out["by_code"]["DRAM"]["63"]["n"], 0)
+        self.assertGreater(out["n_pending"], 0)
+
+    def test_review_multiplier_is_half_applied_and_bounded(self):
+        base = {code: _sleeve(0.05, 0.05, ic=0.1) for code in SLEEVE_ORDER}
+        sleeves = _with_history(base, -0.6)
+        plain = build_book(sleeves, _marks(), "2026-11-29", "t")
+        review = {"date": "2026-11-29", "sleeves": {code: {"multiplier": 1.0, "stance": "동의"} for code in SLEEVE_ORDER}}
+        review["sleeves"]["ARTY"] = {"multiplier": 1.3, "stance": "동의", "why": "test"}
+        tilted = build_book(sleeves, _marks(), "2026-11-29", "t", review=review)
+        card = {c["code"]: c for c in tilted["sleeves"]}["ARTY"]
+        self.assertAlmostEqual(card["review_eff"], 1.15, places=6)
+        ref = {c["code"]: c for c in plain["sleeves"]}["ARTY"]
+        self.assertAlmostEqual(card["multiplier"], min(1.6, ref["multiplier"] * 1.15), places=6)
+        self.assertTrue(tilted["review"]["present"])
+        self.assertFalse(plain["review"]["present"])
+
+    def test_review_check_clamps_and_rejects(self):
+        import json as _json
+        import tempfile
+        from pipeline import review as rv
+
+        old = rv.REVIEW_DIR
+        with tempfile.TemporaryDirectory() as tmp:
+            rv.REVIEW_DIR = tmp
+            try:
+                good = {"date": "2026-11-29", "sleeves": {c: {"multiplier": 2.0, "stance": "x"} for c in SLEEVE_ORDER}}
+                with open(os.path.join(tmp, "2026-11-29.json"), "w", encoding="utf-8") as h:
+                    _json.dump(good, h)
+                self.assertTrue(rv.check("2026-11-29"))
+                saved = rv.load_review("2026-11-29")
+                self.assertEqual(saved["sleeves"]["DRAM"]["multiplier"], 1.3)
+                self.assertEqual(saved["sleeves"]["DRAM"]["stance"], "부분 동의")
+                bad = {"date": "2026-11-30", "sleeves": {"DRAM": {"multiplier": 1.0}}}
+                with open(os.path.join(tmp, "2026-11-30.json"), "w", encoding="utf-8") as h:
+                    _json.dump(bad, h)
+                self.assertFalse(rv.check("2026-11-30"))
+                self.assertIsNone(rv.load_review("2026-11-30"))
+            finally:
+                rv.REVIEW_DIR = old
+
+
 if __name__ == "__main__":
     unittest.main()

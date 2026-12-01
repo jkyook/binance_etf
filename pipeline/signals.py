@@ -75,7 +75,8 @@ def annual_mu(exp6: float, exp12: float) -> float:
     return 0.65 * mu6 + 0.35 * exp12
 
 
-def skill_of(sleeve: Dict[str, Any]) -> Dict[str, Any]:
+def skill_of(sleeve: Dict[str, Any], live: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """예측력 점수 0~0.35. live 는 pipeline.track 의 1개월 실전 채점(이 포트폴리오가 직접 기록)."""
     notes: List[str] = []
     e12 = _ensemble(sleeve, "12")
     e6 = _ensemble(sleeve, "6")
@@ -153,6 +154,20 @@ def skill_of(sleeve: Dict[str, Any]) -> Dict[str, Any]:
         )
 
     n_eval = int(((sleeve.get("track_record") or {}).get("n_evaluated") or 0))
+    live = live or {}
+    live_n = int(live.get("n_eff") or 0)
+    n_eval = max(n_eval, live_n)
+    live_cover = num(live.get("cover80"))
+    live_hit = num(live.get("hit"))
+    if skill > 0 and live_n >= 6 and live_cover is not None and (live_cover < 0.55 or live_cover > 0.97):
+        skill *= 0.5
+        notes.append(
+            "실전 1개월 80%% 구간 적중이 %.0f%%(겹치지 않는 표본 %d개)라 전망의 불확실성 표시를 믿기 어렵습니다. 반영 비율을 반으로 줄입니다."
+            % (live_cover * 100, live_n)
+        )
+    if skill > 0 and live_n >= 12 and live_hit is not None and live_hit < 0.45:
+        skill = 0.0
+        notes.append("실전 1개월 방향 적중이 %.0f%%(표본 %d개)로 동전보다 못해 전망 반영을 0으로 둡니다." % (live_hit * 100, live_n))
     if n_eval < LIVE_FULL_N:
         before = skill
         skill *= 0.5
@@ -170,6 +185,9 @@ def skill_of(sleeve: Dict[str, Any]) -> Dict[str, Any]:
         "ic": ic,
         "skill": skill,
         "n_evaluated": n_eval,
+        "live_n": live_n,
+        "live_hit": live_hit,
+        "live_cover80": live_cover,
         "cover80": cover,
         "bias": bias,
         "dir_hit": direction,
@@ -231,7 +249,9 @@ def _vol_of(sleeve: Dict[str, Any], price: float, horizon6: Dict[str, Any]) -> f
     return min(0.80, max(candidates))
 
 
-def prepare_sleeve(code: str, sleeve: Dict[str, Any], asof: str) -> Dict[str, Any]:
+def prepare_sleeve(
+    code: str, sleeve: Dict[str, Any], asof: str, live: Optional[Dict[str, Any]] = None
+) -> Dict[str, Any]:
     meta = sleeve.get("meta") or {}
     analysis = sleeve.get("analysis") or {}
     h6 = _horizon(sleeve, 6)
@@ -276,5 +296,5 @@ def prepare_sleeve(code: str, sleeve: Dict[str, Any], asof: str) -> Dict[str, An
         "prob_dd50_6": num(h6.get("prob_dd_50")),
         "mu_raw": annual_mu(exp6, exp12),
         "forward_vol": _vol_of(sleeve, price, h6),
-        "skill_detail": skill_of(sleeve),
+        "skill_detail": skill_of(sleeve, live),
     }

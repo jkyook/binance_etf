@@ -1,0 +1,1150 @@
+{
+ "date": "2026-12-02",
+ "rules": {
+  "multiplier_range": [
+   0.6,
+   1.3
+  ],
+  "stances": [
+   "동의",
+   "부분 동의",
+   "반대"
+  ],
+  "note": "배수는 위험균등 비중에 곱하는 가감입니다. 비중을 직접 정하지 않습니다."
+ },
+ "risk": {
+  "codes": [
+   "DRAM",
+   "ARTY",
+   "XBI",
+   "XLE",
+   "TMF"
+  ],
+  "corr": [
+   [
+    1.0,
+    0.7596557059804289,
+    0.3360495716840984,
+    -0.08192870730627358,
+    0.2051354459101789
+   ],
+   [
+    0.7596557059804289,
+    1.0,
+    0.32295926090140614,
+    -0.15072631323169883,
+    0.0703216595938429
+   ],
+   [
+    0.3360495716840984,
+    0.32295926090140614,
+    1.0,
+    -0.028844690348630887,
+    0.49388520703074523
+   ],
+   [
+    -0.08192870730627358,
+    -0.15072631323169883,
+    -0.028844690348630887,
+    1.0,
+    0.1781644050886741
+   ],
+   [
+    0.2051354459101789,
+    0.0703216595938429,
+    0.49388520703074523,
+    0.1781644050886741,
+    1.0
+   ]
+  ],
+  "vols": {
+   "DRAM": 0.6318074693615923,
+   "ARTY": 0.3282480603835298,
+   "XBI": 0.4043026564461396,
+   "XLE": 0.25,
+   "TMF": 0.5156688846478216
+  },
+  "hedge_corr": 0.2750159584021847,
+  "hedge_scale": 0.0
+ },
+ "track_cross": {
+  "5": {
+   "label": "1주",
+   "n_dates": 0,
+   "n_eff": 0,
+   "ic": null
+  },
+  "21": {
+   "label": "1개월",
+   "n_dates": 0,
+   "n_eff": 0,
+   "ic": null
+  },
+  "63": {
+   "label": "3개월",
+   "n_dates": 0,
+   "n_eff": 0,
+   "ic": null
+  },
+  "126": {
+   "label": "6개월",
+   "n_dates": 0,
+   "n_eff": 0,
+   "ic": null
+  },
+  "252": {
+   "label": "1년",
+   "n_dates": 0,
+   "n_eff": 0,
+   "ic": null
+  }
+ },
+ "track_review": {
+  "5": {
+   "label": "1주",
+   "n_dates": 0,
+   "ic": null,
+   "n_calls": 0,
+   "hit": null
+  },
+  "21": {
+   "label": "1개월",
+   "n_dates": 0,
+   "ic": null,
+   "n_calls": 0,
+   "hit": null
+  },
+  "63": {
+   "label": "3개월",
+   "n_dates": 0,
+   "ic": null,
+   "n_calls": 0,
+   "hit": null
+  },
+  "126": {
+   "label": "6개월",
+   "n_dates": 0,
+   "ic": null,
+   "n_calls": 0,
+   "hit": null
+  },
+  "252": {
+   "label": "1년",
+   "n_dates": 0,
+   "ic": null,
+   "n_calls": 0,
+   "hit": null
+  }
+ },
+ "sleeves": {
+  "DRAM": {
+   "page": "https://dream-dram.vercel.app/",
+   "analysis_date": "2026-12-02",
+   "price": 42.84000015258789,
+   "price_date": "2026-12-01",
+   "headline": "11월 반도체 수출 $630억(+265%) 사상 최대, 그러나 3Q DRAM 매출 증가율 +24.5%로 둔화",
+   "summary": "12/1 발표된 11월 반도체 수출은 $629.8억(+264.9%)으로 사상 최대였고, 마이크론은 UBS 행사에서 '2027·28년이 2026년보다 더 타이트'하다고 재확인했다. 그러나 TrendForce 3Q26 DRAM 매출 증가율은 +24.5%로 2Q26 +59.5%에서 급감했고 가격 상승폭도 줄었다. 이익 수준은 정점으로 가고 있지만 증가율은 꺾이는 전형적인 2차 미분 음수 국면으로 판단해 '하락 사이클 중반'을 유지한다. 3~5년은 AI 수요가 다음 상승을 지지한다.",
+   "regime": "하락 사이클 중반 (이익 정점 직전·매출과 가격 증가율 둔화, 단기 반등 지속)",
+   "industry_score": -0.5,
+   "drivers_bull": [
+    "수출 실측치: 11월 반도체 수출 $629.8억(+264.9%)으로 3개월 연속 $500억대, 사상 최대. 산업부는 호황이 내년 상반기까지 이어진다고 전망했다",
+    "공급사 가이던스: 마이크론은 12/1 UBS 행사에서 2027·28년이 2026년보다 타이트하고 업계 공급 증가율은 20% 초반이라고 밝혔다. 5년짜리 LTA가 2031년 이후까지 확대됐고, 첫 26건에서만 고객 선급금·약정이 $320억이다",
+    "주주환원: 하이닉스 일일 자사주 매입 70만주, 마이크론 자사주 매입 창구 12/9 개시 보도. 반등 이틀째 외국인 매수가 이어지며 코스피가 4일 연속 올랐다",
+    "AI 수요: 3Q26 DRAM 매출 증가를 북미 CSP의 장기계약 체결 뒤 추가 RDIMM 주문이 이끌었고, HBM 2027 ASP +121%, 엔비디아 4Q 가이던스 $130B",
+    "HDD 공급 규율: 니어라인 물량은 장기계약으로 묶여 있고, WDC 고객 일부는 2032년까지의 계약을 원한다"
+   ],
+   "drivers_bear": [
+    "2차 미분 음수 누적: 3Q26 DRAM 매출 증가율이 +59.5%에서 +24.5%로, 11월 DDR4 고정가 상승률이 +1.8%로 줄었고, NAND는 -8%로 하락 전환했다. TrendForce는 4Q 성장이 가격보다 출하량에서 나온다고 본다",
+    "이익 정점의 저PER 함정: 가중 영업이익률 64%(사상 최고), 매출 +291% YoY, 선행 PER 3.8배. 2018·2022년에도 이 구간이 주가 고점 부근이었다",
+    "IB 2028년 하향: 골드만은 삼성·하이닉스 목표가를 30%·43% 내리고 2028 범용 DRAM -19~20%를 제시했다. BNP Paribas Exane은 MU를 중립으로 내렸고(목표가 $775), UBS도 MU 목표가를 $1,100으로 낮췄다",
+    "공급 증가: 업계 비트 공급 연 20% 초반 증가(마이크론), 용인 Y1(2027.2), 마이크론 아이다호 첫 팹 2027년 중반 출하, 2027 NAND 비트 공급 +25~30%",
+    "정책: 12/3 젠슨 황 상원 청문회. 상원 NDAA에 MATCH Act·칩 보안법이 포함돼 있고, 하원안과 조율 결과에 따라 CXMT·장비 공급망과 대중 AI 칩 수요가 흔들릴 수 있다"
+   ],
+   "watch": [
+    "2026-12-02 샌디스크 UBS 발표: 1Q27 NAND 계약가, 다년 계약 비중(FY27 비트의 약 절반) 언급",
+    "2026-12-03 젠슨 황 상원 은행위 수출통제 공개 청문회, 12월 NDAA 협상에서 MATCH Act 포함 여부",
+    "2026-12-04 하이닉스의 키옥시아 전환사채 전환(지분 14.1%, 최대주주)",
+    "2026-12-09 마이크론 자사주 매입 개시, 2026-12-17 FQ1 FY27 실적(가이던스 $61.5B·GM 86.25%)과 FQ2 가격 가이던스",
+    "12월 말 DRAMeXchange 12월 고정가: DDR4 상승률이 0%대로 내려오거나 하락으로 바뀌는지, NAND 하락폭 확대 여부"
+   ],
+   "indicators": [
+    {
+     "name": "DRAM 산업 매출 (3Q26)",
+     "value": "$1,926억 (+24.5% QoQ, 2Q +59.5%)",
+     "trend": "up",
+     "source": "TrendForce (Evertiq·MADSHRIMPS 인용)",
+     "url": "https://www.madshrimps.be/news/global-dram-industry-revenue-rises-24-5-qoq-in-3q26-driven-by-additional-orders-from-north-american-csps/"
+    },
+    {
+     "name": "PC DRAM 고정가 (DDR4 8Gb, 11월)",
+     "value": "$28.0 (+1.8% MoM, 10월 $27.5)",
+     "trend": "up",
+     "source": "DRAMeXchange (경향신문)",
+     "url": "https://www.khan.co.kr/en/article/202611302352007/"
+    },
+    {
+     "name": "NAND 고정가 (11월, 범용)",
+     "value": "-8.0% MoM, 23개월 만의 하락",
+     "trend": "down",
+     "source": "DRAMeXchange (중앙이코노미뉴스)",
+     "url": "https://www.joongangenews.com/news/articleView.html?idxno=567695"
+    },
+    {
+     "name": "범용 DRAM 계약가 (분기 전망)",
+     "value": "4Q26 +10~15% → 1Q27 +3~8% QoQ",
+     "trend": "down",
+     "source": "TrendForce",
+     "url": "https://hwbusters.com/news/trendforce-sees-dram-contract-prices-peaking-in-2027-and-falling-from-early-2028-or-sooner-if-servers-stall/"
+    },
+    {
+     "name": "NAND 계약가 전망",
+     "value": "4Q26 +8~13% → 1Q27 0~-5% QoQ",
+     "trend": "down",
+     "source": "TrendForce",
+     "url": "https://www.trendforce.com/presscenter/news/20261119-13314.html"
+    },
+    {
+     "name": "한국 반도체 수출 (11월)",
+     "value": "$629.8억 (+264.9% YoY), 비중 51.8%",
+     "trend": "up",
+     "source": "산업통상부 (미디어펜)",
+     "url": "https://www.mediapen.com/news/view/1141398"
+    },
+    {
+     "name": "업계 공급 증가율 (마이크론 추정)",
+     "value": "2027·2028년 각각 20% 초반",
+     "trend": "flat",
+     "source": "Micron (Investing.com UBS 행사 요약)",
+     "url": "https://www.investing.com/news/stock-market-news/micron-sees-memory-shortages-deepening-through-2028-as-ai-demand-reshapes-industry-5059182"
+    },
+    {
+     "name": "HBM 가격 (2027년 전망)",
+     "value": "블렌디드 ASP +121% YoY",
+     "trend": "up",
+     "source": "TrendForce",
+     "url": "https://www.trendforce.com/presscenter/news/20260929-13255.html"
+    },
+    {
+     "name": "엔비디아 3Q FY27 (AI 수요)",
+     "value": "DC $107.6B (+110% YoY), 4Q 가이던스 $130B",
+     "trend": "up",
+     "source": "NVIDIA IR",
+     "url": "https://investor.nvidia.com/news/press-release-details/2026/NVIDIA-Announces-Financial-Results-for-Third-Quarter-Fiscal-2027/default.aspx"
+    },
+    {
+     "name": "2028년 가격 전망 (IB)",
+     "value": "골드만: 2028 범용 DRAM -19~20%, NAND 약 -20%",
+     "trend": "down",
+     "source": "서울경제",
+     "url": "https://en.sedaily.com/market/2026/11/24/goldman-sachs-cuts-samsung-sk-hynix-targets-by-up-to-43"
+    }
+   ],
+   "experts": "IB 다수(골드만·모건스탠리·BNP·UBS)는 2028년 범용 DRAM 약 -20%(골드만), 번스타인 -53% 등 하락을 근거로 목표가를 내리는 쪽이 우세하다. 다만 매수 의견 자체는 대부분 유지하고, 하나증권은 악재가 주가에 반영됐다고 본다. 마이크론 경영진(12/1 UBS)과 KB증권은 2027~28년이 더 타이트하고 LTA가 2031년까지 이어진다며 과잉론에 반대한다. 우리는 이익 수준보다 증가율 둔화(3Q 매출 +24.5%, 11월 고정가 +1.8%, NAND 하락)가 주가를 선행한다고 보며, 이틀 반등을 추세 전환으로 보지 않는다.",
+   "forecast": {
+    "exp6": -0.007372733900275795,
+    "exp12": 0.02513623506785274,
+    "p10_6": -0.35213812923905397,
+    "p90_6": 0.42536370028948034,
+    "prob_up_6": 0.50525,
+    "prob_dd50_6": 0.03925
+   },
+   "model_backtest_by_month": {
+    "1": {
+     "n": 262,
+     "ic": -0.06527273635372224,
+     "dir_hit": 0.48091603053435117,
+     "bias": 0.01209698697492223,
+     "cover80": 0.9083969465648855
+    },
+    "3": {
+     "n": 260,
+     "ic": -0.1862501951368268,
+     "dir_hit": 0.6230769230769231,
+     "bias": 0.0311068033133034,
+     "cover80": 0.8961538461538462
+    },
+    "6": {
+     "n": 257,
+     "ic": -0.19290523093620468,
+     "dir_hit": 0.642023346303502,
+     "bias": 0.058225977239429794,
+     "cover80": 0.8754863813229572
+    },
+    "12": {
+     "n": 251,
+     "ic": -0.018002888933217942,
+     "dir_hit": 0.6733067729083665,
+     "bias": 0.12380276690652514,
+     "cover80": 0.8645418326693227
+    },
+    "24": {
+     "n": 239,
+     "ic": -0.19872805831573034,
+     "dir_hit": 0.7782426778242678,
+     "bias": 0.11354143943460882,
+     "cover80": 0.8702928870292888
+    },
+    "36": {
+     "n": 227,
+     "ic": -0.23237229808985338,
+     "dir_hit": 0.8766519823788547,
+     "bias": 0.2376076143500485,
+     "cover80": 0.9118942731277533
+    },
+    "60": {
+     "n": 203,
+     "ic": -0.17586045823613644,
+     "dir_hit": 0.9704433497536946,
+     "bias": 0.43349293668374567,
+     "cover80": 0.9556650246305419
+    }
+   },
+   "track_live": {
+    "5": {
+     "label": "1주",
+     "n": 0,
+     "n_eff": 0
+    },
+    "21": {
+     "label": "1개월",
+     "n": 0,
+     "n_eff": 0
+    },
+    "63": {
+     "label": "3개월",
+     "n": 0,
+     "n_eff": 0
+    },
+    "126": {
+     "label": "6개월",
+     "n": 0,
+     "n_eff": 0
+    },
+    "252": {
+     "label": "1년",
+     "n": 0,
+     "n_eff": 0
+    }
+   },
+   "book_now": {
+    "weight": 0.09800264326194486,
+    "mix_weight": 0.09800264326194486,
+    "base_weight": 0.11326916237110354,
+    "tilt": 1.0021441930465291,
+    "carry": 0.7434713310204506,
+    "multiplier": 0.7450654770787184,
+    "skill": 0.0,
+    "ic": 0.0,
+    "funding_ann": 0.06483069166666668,
+    "vol": 0.6318074693615923
+   }
+  },
+  "ARTY": {
+   "page": "https://dream-arty.vercel.app/",
+   "analysis_date": "2026-12-02",
+   "price": 63.43000030517578,
+   "price_date": "2026-12-01",
+   "headline": "나스닥 3일째 반등, 마벨 4분기 가이던스 $3.9B로 컨센서스 상회",
+   "summary": "12/1 나스닥 종합은 +1.3%(24,800)로 3거래일째 반등했다. AMD +8.4%, 엔비디아 +2.8%이 이끌었다. 마벨은 데이터센터 +75%와 4분기 가이던스 $3.9B(컨센서스 $3.75B)를 내놨지만 시간외에서 약 −3.7% 내렸다. 수요는 여전히 가속 구간이나(엔비디아 CFO: 2027~28년 정점 신호 없음), 아마존 $13B 전환사채와 무디스의 2027년 capex 약 $1조·차환 위험 경고로 자금조달 부담이 커지고 있다. 6~12개월은 12/3 상원 청문회와 12/9 금리·브로드컴 실적, 3~5년은 낮아진 멀티플이 변수다.",
+   "regime": "투자 가속 속 신용·금리발 조정, 기술적 반등 3일째",
+   "industry_score": 0.5,
+   "drivers_bull": [
+    "AI 반도체 수요 재확인: 마벨 데이터센터 +75%, 4분기 가이던스 $3.9B·EPS $1.47로 컨센서스($3.75B·$1.36) 상회. 엔비디아 CFO는 수요가 공급을 넘고 2027~28년 정점 데이터가 없다고 언급",
+    "메모리 타이트 지속: 마이크론 CEO가 2027~28년 수급이 2026년보다 더 빡빡할 것이라 밝혔고, 12/9부터 최대 $351.6억 자사주 매입 가능",
+    "네오클라우드 조달 숨통: 코어위브의 메타 계약 담보 6년 $4.3B 대출이 초과청약(기준금리+325bp, 투자등급 예상)",
+    "정책 우호 신호: 트럼프 정부가 엔비디아 지분 취득을 검토한다는 보도, 새 관세에서 대만 반도체 제외",
+    "밸류에이션 완충: 엔비디아 선행 PER 9.4배, 브로드컴 17.7배, TSMC 15.2배, ARTY 가중 23.9배로 2000년식 버블과 거리"
+   ],
+   "drivers_bear": [
+    "차입 기반 투자 확산: 아마존이 닷컴 이후 처음으로 $13B 전환사채 발행, 무디스는 2027년 capex 약 $1조와 2027~29년 차환 위험·순환 금융을 경고",
+    "금리 인상기 진입: 12/9 FOMC 25bp 인상 확률 약 99%, 10월 PCE 3.8% — 고PER 소프트웨어·네오클라우드에 부담",
+    "엔비디아 지배구조·수출통제: 12/1 하원 비공개 증언에서 칩 우회 반입 부인, 의회는 기밀 청문과 피해 평가 요구. 12/3 상원 은행위 공개 청문회",
+    "반등의 질: 12/1 S&P500 상승 종목이 절반 미만, 마벨은 호실적에도 시간외 −3.7%로 '좋은 뉴스에 덜 오르는' 장세",
+    "소프트웨어 잠식: 아마존 AI 문서·스프레드시트 앱으로 오피스 겨냥, 좌석 기반 SW와 IT 서비스(액센츄어) 성장 둔화"
+   ],
+   "watch": [
+    "12/3 젠슨 황 상원 은행위 공개 청문회, 12/2 엔비디아 법무총괄 하원 비공개 면담",
+    "12/4 미국 11월 고용보고서 → 12/9 FOMC(25bp 인상 유력, 점도표)",
+    "12/9 전후 브로드컴 FY26Q4 실적 — 구글 TPU 물량·FY27 AI 매출 전망",
+    "12월 중순 오라클 FY27Q2 실적(날짜 미확정, 12/9~14 추정) — 자금조달·FCF",
+    "12/17 마이크론 FQ1 실적 — DRAM·HBM 가격과 2027년 공급 계약"
+   ],
+   "indicators": [
+    {
+     "name": "하이퍼스케일러 분기 capex(4사 합)",
+     "value": "$201.9B (+108% YoY, 26Q3)",
+     "trend": "up",
+     "source": "4사 10-Q 합계, Moody's",
+     "url": "https://www.datacenterdynamics.com/en/news/us-hyperscaler-capex-to-top-700bn-in-2026-investors-fear-overbuild-and-weak-returns-moodys/"
+    },
+    {
+     "name": "2027년 AI capex 전망(무디스)",
+     "value": "5대 하이퍼스케일러+코어위브 약 $1조",
+     "trend": "up",
+     "source": "Moody's(The Standard 인용)",
+     "url": "https://www.thestandard.com.hk/finance/article/346773/AI-financing-driving-private-credit-growth-as-refinancing-risks-rise-Moodys-says"
+    },
+    {
+     "name": "엔비디아 데이터센터 매출",
+     "value": "$107.6B (+110% YoY), FY28 매출 +75% 계획",
+     "trend": "up",
+     "source": "NVIDIA FY27Q3, UBS 콘퍼런스 보도",
+     "url": "https://www.aol.com/articles/nvidias-cfo-message-battered-neoclouds-180701000.html"
+    },
+    {
+     "name": "마벨 3분기 매출·4분기 가이던스",
+     "value": "$3.155B(+52%), 4Q $3.9B±5%",
+     "trend": "up",
+     "source": "Marvell IR(12/1)",
+     "url": "https://investor.marvell.com/_assets/_ac63ce90d1ff746d1c2ef175708539b7/marvell/news/2026-12-01_Marvell_Technology_Inc_Reports_Third_Quarter_of_1045.pdf"
+    },
+    {
+     "name": "TSMC 분기 매출",
+     "value": "$46.7B(+41%), 파운드리 점유율 75%",
+     "trend": "up",
+     "source": "TSMC IR, Counterpoint 인용 보도",
+     "url": "https://www.tradingview.com/news/gurufocus:ad45da78c094b:0-tsmc-stocks-climb-4-19-as-foundry-share-hits-75-before-trump-s-arizona-visit/"
+    },
+    {
+     "name": "마이크로소프트 애저 매출",
+     "value": "$33.2B (+48%), 2분기 가이던스 +49~50%",
+     "trend": "up",
+     "source": "Microsoft FY27Q1(10/28)",
+     "url": "https://siliconangle.com/?p=852356"
+    },
+    {
+     "name": "하이퍼스케일러 차입(아마존 전환사채)",
+     "value": "$13B(최대 $15B) 2030년 만기",
+     "trend": "up",
+     "source": "Amazon 발표(12/1) 보도",
+     "url": "https://stockanalysis.com/news/amazon-13b-convertible-notes-offering/"
+    },
+    {
+     "name": "오라클 5년 CDS",
+     "value": "약 356~360bp 사상 최고권",
+     "trend": "up",
+     "source": "S&P Global 인용 보도",
+     "url": "https://finance.yahoo.com/markets/stocks/articles/oracles-default-insurance-hits-record-122137367.html"
+    },
+    {
+     "name": "12/9 FOMC 인상 확률",
+     "value": "25bp 인상 약 99%(4.00~4.25%로)",
+     "trend": "up",
+     "source": "CME FedWatch 인용 보도",
+     "url": "https://www.fool.com/investing/2026/11/16/theres-now-100-chance-fed-rate-hike-in-december-thats-not-worst-news-for-wall-street/"
+    },
+    {
+     "name": "나스닥 종합·ARTY 가중 선행 PER",
+     "value": "24,800(12/1 +1.3%), 선행 PER 23.9배",
+     "trend": "up",
+     "source": "Yahoo Finance, 자체 집계",
+     "url": "https://finance.yahoo.com/markets/live/stock-market-today-dow-sp-500-nasdaq-rise-as-ai-trade-rebounds-jensen-huang-testifies-in-dc-194654792.html"
+    }
+   ],
+   "experts": "IB 다수는 여전히 매수 쪽이다. 모건스탠리는 브로드컴을 최선호주로 유지하고 2027년 capex $1.6조 전망을 고수하며, 골드만은 2027년 말 AI 지출 $1.4조를 제시했다. 엔비디아 CFO와 마이크론 CEO도 2027~28년 수요 정점 신호가 없다고 말했다. 반면 실적 직전 마벨 목표가를 모건스탠리($300→$196)·캔터($225→$200)가 낮췄고, 무디스는 차입 의존 확대와 2027~29년 차환 위험을 경고했다. 우리는 수요보다 자금조달 여건이 먼저 꺾일 위험에 더 무게를 두며, 현금이 탄탄한 반도체·파운드리·메모리를 레버리지 높은 오라클·네오클라우드보다 선호한다.",
+   "forecast": {
+    "exp6": 0.04669998546625421,
+    "exp12": 0.1105634009700315,
+    "p10_6": -0.2010765612053973,
+    "p90_6": 0.37062039119685686,
+    "prob_up_6": 0.62425,
+    "prob_dd50_6": 0.01075
+   },
+   "model_backtest_by_month": {
+    "1": {
+     "n": 262,
+     "ic": -0.02362937303496947,
+     "dir_hit": 0.6526717557251909,
+     "bias": 0.014657170062341685,
+     "cover80": 0.8778625954198473
+    },
+    "3": {
+     "n": 260,
+     "ic": -0.00922242490326043,
+     "dir_hit": 0.7576923076923077,
+     "bias": 0.04360826146384078,
+     "cover80": 0.8615384615384616
+    },
+    "6": {
+     "n": 257,
+     "ic": -0.03355914283625088,
+     "dir_hit": 0.7587548638132295,
+     "bias": 0.0960370798219039,
+     "cover80": 0.8404669260700389
+    },
+    "12": {
+     "n": 251,
+     "ic": 0.02697906738869559,
+     "dir_hit": 0.8207171314741036,
+     "bias": 0.22948739112631067,
+     "cover80": 0.7410358565737052
+    },
+    "24": {
+     "n": 239,
+     "ic": 0.0058571150797960434,
+     "dir_hit": 0.9414225941422594,
+     "bias": 0.38636867245490847,
+     "cover80": 0.6401673640167364
+    },
+    "36": {
+     "n": 227,
+     "ic": -0.393641394017741,
+     "dir_hit": 0.9559471365638766,
+     "bias": 0.7059910369316666,
+     "cover80": 0.6651982378854625
+    },
+    "60": {
+     "n": 203,
+     "ic": -0.7080162614667964,
+     "dir_hit": 1.0,
+     "bias": 1.730191792429411,
+     "cover80": 0.46798029556650245
+    }
+   },
+   "track_live": {
+    "5": {
+     "label": "1주",
+     "n": 0,
+     "n_eff": 0
+    },
+    "21": {
+     "label": "1개월",
+     "n": 0,
+     "n_eff": 0
+    },
+    "63": {
+     "label": "3개월",
+     "n": 0,
+     "n_eff": 0
+    },
+    "126": {
+     "label": "6개월",
+     "n": 0,
+     "n_eff": 0
+    },
+    "252": {
+     "label": "1년",
+     "n": 0,
+     "n_eff": 0
+    }
+   },
+   "book_now": {
+    "weight": 0.327444842825837,
+    "mix_weight": 0.327444842825837,
+    "base_weight": 0.23033361990821216,
+    "tilt": 1.2241909426728337,
+    "carry": 1.0,
+    "multiplier": 1.2241909426728337,
+    "skill": 0.021503060153629835,
+    "ic": 0.03276656785315023,
+    "funding_ann": 0.0,
+    "vol": 0.3282480603835298
+   }
+  },
+  "XBI": {
+   "page": "https://dream-xbi.vercel.app/",
+   "analysis_date": "2026-12-02",
+   "price": 160.36000061035156,
+   "price_date": "2026-12-01",
+   "headline": "XBI 160.4달러 보합, 10년물 5.05% 재돌파·중국딜 규제 부담",
+   "summary": "XBI는 12/1 160.36달러로 보합이며 52주 고점(169.9) 대비 −6%다. 10년물이 5.05%로 다시 5%를 넘었고 12/9 인상이 유력해, 비중 66%를 차지하는 적자 소형주의 할인율 부담이 커졌다. 하원 중국특위도 중국발 기술도입 제한을 권고했다. 반면 베이커브러더스의 키메라 6.25억달러 매수, 시오노기–F2G(최대 15.5억달러) 인수 등 자금·M&A 흐름은 견조하다. 6~12개월은 금리와 12월 PDUFA·루푸스 3상 같은 이진 이벤트가 이끄는 장세, 3~5년은 특허절벽발 M&A가 하단을 받친다고 본다.",
+   "regime": "상승 후반(금리 부담 속 M&A·임상 주도)",
+   "industry_score": 0.5,
+   "drivers_bull": [
+    "전문 투자자 수요: 베이커브러더스가 키메라의 17.5억달러 공모 직후 416만주(주당 150.37달러, 약 6.25억달러)를 추가 매수 — 후기 임상 자산에 대한 크로스오버 자금의 확신이 유지됨",
+    "M&A 저변 확대: 사노피–인스메드 410억달러, 릴리–LoQus23(최대 7.25억달러)에 이어 시오노기가 항진균제 올로로핌 보유사 F2G를 최대 15.5억달러에 인수 — 전임상부터 후기 자산까지 매수 확대",
+    "상업화 성과: TG 브리움비 연매출 10억달러 돌파 가시화(가이던스 상향), 코젠트 에키트나 조기 승인, 리제네론 Livsayis 승인 — 상위 종목의 매출 기반 강화",
+    "규제 처리량: CDER 신약 승인 57건(전년 46건), 12월에도 ANAB 12/12·GILD 12/23·PRAX 12/27·COGT 12/30 등 승인 결정이 줄지어 있음",
+    "자금조달 창 개방: 북미 바이오 IPO 약 100억달러(전년의 4배), 후속공모 402.7억달러 — 후기 임상 기업의 현금 리스크 완화"
+   ],
+   "drivers_bear": [
+    "금리: 10년물이 5.05%(12/1)로 다시 5%를 넘었고 12/9 FOMC 25bp 인상이 유력 — 영업적자 기업 비중이 66%라 할인율에 민감",
+    "중국 규제: 하원 중국특위가 중국 바이오 투자·라이선스 제한, 중국 임상데이터 엄격 심사, 초기 중국 임상 약물 불이익을 권고 — 2026년 상반기 글로벌 딜의 절반 가까이가 중국발 자산이어서 기술도입 경로가 위축될 위험",
+    "사이클 성숙: 2022-05 저점 이후 55개월째 상승(과거 상승기 중간값 18개월), 상위 종목 다수가 1년 +250~700%(MRNA·KOD·ERAS·ORKA·SYRE) — 이벤트 실패 시 낙폭 확대",
+    "FDA 예측 가능성: 서밋 이보네시맙 CRL, 버텍스·엑셀리시스·프락시스 심사 연장, 커미셔너 대행 체제 지속 — 심사 지연·추가자료 요구가 잦음",
+    "약가·성장주 재평가: 메디케어 2028 협상가 확정(비크타비 −37%), 나테라는 CEO 교체만으로 고점 대비 약 −34% — 고밸류 성장주는 작은 실망에도 낙폭이 큼"
+   ],
+   "watch": [
+    "12월 중 바이오젠 리티필리맙 전신 루푸스 3상(TOPAZ-1·2) 동시 발표",
+    "12/9 FOMC — 인상 폭·점도표, 10년물 5% 안착 여부",
+    "12/12 아납티스 이미시돌리맙(GPP) PDUFA, 12/23 길리어드 anito-cel PDUFA",
+    "12/27 프락시스 렐루트리진, 12/30 코젠트 베주클라스티닙(비진행성 SM) PDUFA",
+    "2027년 1월 JP모건 헬스케어 콘퍼런스 — M&A·가이던스 발표, 중국 바이오 규제 입법(BINSA) 진행"
+   ],
+   "indicators": [
+    {
+     "name": "2026년 FDA 신약 승인(CDER)",
+     "value": "57건(11/24 기준, 전년 46건)",
+     "trend": "up",
+     "source": "FDA CDER Novel Drug Approvals 2026",
+     "url": "https://www.fda.gov/drugs/novel-drug-approvals-fda/novel-drug-approvals-2026"
+    },
+    {
+     "name": "사노피–인스메드 인수",
+     "value": "410억달러·주당 175달러(프리미엄 46%)",
+     "trend": "up",
+     "source": "Sanofi 보도자료",
+     "url": "https://www.sanofi.com/en/media-room/press-releases/2026/2026-11-24-06-30-00-3409002"
+    },
+    {
+     "name": "바이오제약 M&A(상반기)",
+     "value": "1,300억달러(2025년 전체와 비슷)",
+     "trend": "up",
+     "source": "IQVIA 2026 중간 점검",
+     "url": "https://www.iqvia.com/es-ec/locations/emea/blogs/2026/07/biopharma-ma-mid-year-2026-update"
+    },
+    {
+     "name": "바이오 벤처투자(3분기)",
+     "value": "67억달러(2분기 99억), 누적 239억",
+     "trend": "down",
+     "source": "J.P. Morgan Biopharma Q3 2026",
+     "url": "https://www.jpmorgan.com/content/dam/jpmorgan/documents/cb/insights/outlook/jpm-biopharma-deck-q3-2026.pdf"
+    },
+    {
+     "name": "바이오 IPO 규모(북미)",
+     "value": "약 100억달러(전년 25.5억달러, 11/11)",
+     "trend": "up",
+     "source": "Mergermarket(Dealogic)",
+     "url": "https://ionanalytics.com/insights/mergermarket/biotech-ipo-window-stays-open-as-issuance-nears-record/"
+    },
+    {
+     "name": "미국 10년물 금리·FOMC",
+     "value": "5.05%(12/1, 1개월 +2.5%), 12/9 인상 유력",
+     "trend": "up",
+     "source": "dream_xbi 매크로(야후 ^TNX)·24/7 Wall St.",
+     "url": "https://247wallst.com/investing/2026/11/28/the-fed-enters-its-blackout-period-this-weekend-with-a-december-rate-hike-100-priced-in/"
+    },
+    {
+     "name": "XBI 주가",
+     "value": "160.36달러(12/1, 52주 117.72~169.89)",
+     "trend": "flat",
+     "source": "Yahoo Finance",
+     "url": "https://finance.yahoo.com/quote/XBI/"
+    },
+    {
+     "name": "XBI/IBB 상대성과",
+     "value": "3개월 −6.6%, 12개월 +0.3%",
+     "trend": "flat",
+     "source": "dream_xbi 정량 모델",
+     "url": "https://finance.yahoo.com/quote/IBB/"
+    },
+    {
+     "name": "12월 주요 PDUFA",
+     "value": "ANAB 12/12·GILD 12/23·PRAX 12/27·COGT 12/30",
+     "trend": "flat",
+     "source": "Pharmacy Times·각사 공시",
+     "url": "https://www.pharmacytimes.com/view/8-pdufa-dates-to-watch-in-fall-and-winter-2026"
+    },
+    {
+     "name": "중국발 바이오 딜 규제",
+     "value": "하원 중국특위 보고서(11/25) 투자·라이선스 제한 권고",
+     "trend": "down",
+     "source": "BioWorld",
+     "url": "https://www.bioworld.com/articles/735565-house-report-targets-china-originated-biotech-deals-clinical-data"
+    }
+   ],
+   "experts": "기관 다수는 승인·M&A·IPO 펀더멘털 개선으로 바이오가 좋은 위치에서 2027년을 맞는다고 보며(프랭클린템플턴), 2027년에도 메가딜보다 표적형 중형 인수가 딜을 주도할 것이라는 전망이 우세하다. 낙관 진영은 특허절벽발 인수 수요와 베이커브러더스 같은 전문 자금 유입을, 신중 진영은 10년물 5% 재돌파·12/9 인상과 중국발 기술도입 규제 강화를 근거로 든다. 최근 목표가는 AMGN(웰스파고 460달러)·REGN(BofA 1,104달러)·BIIB(미즈호 271달러) 등 상향이 우세하다. 우리도 M&A 순풍에는 동의하지만, 55개월째인 성숙 사이클과 금리를 감안해 지수 전체보다 상업화·저PER·근접 규제 촉매 종목 선별을 우선한다.",
+   "forecast": {
+    "exp6": 0.020571897635082492,
+    "exp12": 0.045219592898931994,
+    "p10_6": -0.24307581992543148,
+    "p90_6": 0.3586582844012156,
+    "prob_up_6": 0.51775,
+    "prob_dd50_6": 0.002
+   },
+   "model_backtest_by_month": {
+    "1": {
+     "n": 251,
+     "ic": -0.007201762485397412,
+     "dir_hit": 0.5258964143426295,
+     "bias": 0.021813818655366468,
+     "cover80": 0.900398406374502
+    },
+    "3": {
+     "n": 249,
+     "ic": -0.004513124487862253,
+     "dir_hit": 0.5502008032128514,
+     "bias": 0.06287696413264698,
+     "cover80": 0.8554216867469879
+    },
+    "6": {
+     "n": 246,
+     "ic": 0.07044919590358698,
+     "dir_hit": 0.44308943089430897,
+     "bias": 0.1441277374989024,
+     "cover80": 0.7764227642276422
+    },
+    "12": {
+     "n": 240,
+     "ic": 0.14676355347715933,
+     "dir_hit": 0.45416666666666666,
+     "bias": 0.258178110156817,
+     "cover80": 0.8208333333333333
+    },
+    "24": {
+     "n": 228,
+     "ic": 0.09894500397368391,
+     "dir_hit": 0.5,
+     "bias": 0.5689215885658232,
+     "cover80": 0.7982456140350878
+    },
+    "36": {
+     "n": 216,
+     "ic": -0.02474385244125831,
+     "dir_hit": 0.5462962962962963,
+     "bias": 0.785508029614095,
+     "cover80": 0.8287037037037037
+    },
+    "60": {
+     "n": 192,
+     "ic": 0.08389169783766148,
+     "dir_hit": 0.7552083333333334,
+     "bias": 1.8829763201190288,
+     "cover80": 0.8854166666666666
+    }
+   },
+   "track_live": {
+    "5": {
+     "label": "1주",
+     "n": 0,
+     "n_eff": 0
+    },
+    "21": {
+     "label": "1개월",
+     "n": 0,
+     "n_eff": 0
+    },
+    "63": {
+     "label": "3개월",
+     "n": 0,
+     "n_eff": 0
+    },
+    "126": {
+     "label": "6개월",
+     "n": 0,
+     "n_eff": 0
+    },
+    "252": {
+     "label": "1년",
+     "n": 0,
+     "n_eff": 0
+    }
+   },
+   "book_now": {
+    "weight": 0.2504495406101153,
+    "mix_weight": 0.2504495406101153,
+    "base_weight": 0.20428464508426372,
+    "tilt": 1.0407522973529302,
+    "carry": 1.014391209342553,
+    "multiplier": 1.0557299815378791,
+    "skill": 0.0,
+    "ic": 0.0,
+    "funding_ann": -0.0023273616666666676,
+    "vol": 0.4043026564461396
+   }
+  },
+  "XLE": {
+   "page": "https://dream-xle.vercel.app/",
+   "analysis_date": "2026-12-02",
+   "price": 63.09000015258789,
+   "price_date": "2026-12-01",
+   "headline": "호르무즈 기뢰에 WTI +5% $86 반등 — 과잉 전망 유지, 중립 이하",
+   "summary": "WTI는 11월 −21% 뒤 12월 1일 호르무즈 유조선 3척 기뢰 피격과 트럼프의 '이란 합의 불필요' 발언으로 하루 +5% 올라 $86(1년 전 $62)으로 반등했다. 전쟁 프리미엄이 다시 붙었지만 IEA·골드만의 2027년 공급 과잉 경로와 OPEC+ 2027년 쿼터 연기(이라크 분쟁)는 그대로다. 정유 마진과 3분기 이익은 정점권이고 매출 +32%는 2022년형 신호다. 6~12개월은 변동성 큰 하향 편향, 3~5년은 배당·자사주와 셰일 규율이 하방을 받친다.",
+   "regime": "고유가 정점 이후 조정 (전쟁 프리미엄 재점화와 과잉 전망의 줄다리기)",
+   "industry_score": -0.5,
+   "drivers_bull": [
+    "지정학 재점화: 12월 1일 호르무즈에서 유조선 3척이 기뢰에 피격(IRGC 해군 발표)되고 트럼프가 이란과의 합의를 추구하지 않겠다고 밝혀 브렌트가 하루 +4.7% 반등 — 11월에 걷어낸 전쟁 프리미엄이 다시 붙을 수 있음",
+    "주주환원: 엑슨 배당 3.9% 인상(44년 연속)·2027년 자사주 $200억, 데번 $80억 자사주(2029년 6월까지) — 유가 하락 시 하방 완충",
+    "셰일 공급 규율: 고유가에도 시추기 600기 안팎, EIA는 브렌트 $70 미만이면 미국 생산이 장기 감소한다고 봄 → 3~5년 유가 하한 지지",
+    "가스·미드스트림 구조 성장: 타르가의 키네틱 인수($133억)에 TD Cowen 목표가 $365, 베이커휴즈 LNG 캐나다 2단계 수주, 원오크 S&P·피치 BBB+ 상향",
+    "밸류에이션: XLE 후행 PER 15.8배·선행 13.2배, 정유사 7배 안팎·E&P 9~12배로 이익 정점을 상당 부분 반영"
+   ],
+   "drivers_bear": [
+    "공급 과잉 전환: IEA는 4분기부터 과잉, 골드만은 2027년 약 2mb/d 과잉·연말 브렌트 $78, 모닝스타는 2027년 브렌트 $71",
+    "이익 정점 신호: 구성종목 가중 매출 +32%(2022년형), 3분기 정유 마진 기록 이후 휘발유값 하락 — 2027년 EPS 하향 가능성",
+    "OPEC+ 균열: UAE 탈퇴(5월)에 이어 이라크가 생산능력 평가를 거부해 2027년 쿼터가 6월로 연기 — 결속 약화는 시장점유율 경쟁 위험",
+    "반등의 질: 12/1 상승은 단일 사건(기뢰 피격) 기반이라 휴전·통항 재개 소식이 나오면 11월처럼 빠르게 되돌림될 수 있음. 미 원유 재고는 11월 2주 연속 예상 밖 증가",
+    "금리·달러: 미 10년물 4.9%, 달러인덱스 104로 배당주 상대매력 저하, S&P500 1개월 −5%로 경기 우려"
+   ],
+   "watch": [
+    "12월 2일(수) EIA 주간 재고 — 원유 재고 증가 지속 여부",
+    "호르무즈 기뢰 피격 후속: 통항 차질 규모, 미국 대응과 이란 협상 재개 여부(상시)",
+    "12월 8일 전후 EIA STEO 12월호 — 2027년 브렌트 $86 전망 조정 방향",
+    "12월 11일 전후 IEA·OPEC 월간 보고서 — 2027년 공급 과잉 폭",
+    "2027년 1월 28일 발레로 4분기 실적(정유주 실적 시즌 시작) — 정제 마진 정점 확인"
+   ],
+   "indicators": [
+    {
+     "name": "WTI 유가",
+     "value": "$86.1 (1년 전 약 $62) — 12/1 +5%",
+     "trend": "flat",
+     "source": "CNBC / Yahoo 종가",
+     "url": "https://cnbc.com/2026/12/01/oil-mideast-disruptions-supply-wti-brent-hormuz.html"
+    },
+    {
+     "name": "브렌트 유가",
+     "value": "약 $94.7 (1년 전 약 $66) — 10월 말 $117",
+     "trend": "flat",
+     "source": "The National / Reuters",
+     "url": "https://www.thenationalnews.com/business/energy/2026/12/01/oil-up-nearly-5-on-supply-concerns-amid-rising-regional-tension/"
+    },
+    {
+     "name": "헨리허브 가스",
+     "value": "$3.4 안팎 (1년 전 약 $5.3)",
+     "trend": "flat",
+     "source": "NYMEX 근월물(yfinance)",
+     "url": "https://www.eia.gov/naturalgas/weekly/"
+    },
+    {
+     "name": "EIA 유가 전망(STEO 11월)",
+     "value": "브렌트 2026년 $97 → 2027년 $86, 4Q27 $77",
+     "trend": "down",
+     "source": "EIA STEO / OGJ",
+     "url": "https://www.ogj.com/general-interest/economics-markets/news/55418180/eia-sees-brent-near-100-bbl-through-yearend-2026-as-middle-east-supply-constraints-persist"
+    },
+    {
+     "name": "IEA 수급(11월 OMR)",
+     "value": "10월 공급 105.4mb/d(+2.3mb/d), 4분기 과잉 전환",
+     "trend": "down",
+     "source": "IEA",
+     "url": "https://iea.org/reports/oil-market-report-november-2026"
+    },
+    {
+     "name": "OPEC+ 생산 결정",
+     "value": "2027년 쿼터 6월로 연기, 1분기 현행 유지",
+     "trend": "flat",
+     "source": "Reuters / Nation Thailand",
+     "url": "https://www.nationthailand.com/news/world/40074080"
+    },
+    {
+     "name": "미국 시추기 수(베이커휴즈)",
+     "value": "601기(11/13, 원유 463) — 전년비 +53기",
+     "trend": "flat",
+     "source": "Baker Hughes / Newsquawk",
+     "url": "https://www.newsquawk.com/headlines/baker-hughes-rig-count-oil-unch-at-463-natgas--4-at-127-total--3-at-601"
+    },
+    {
+     "name": "미국 상업 원유 재고",
+     "value": "4.178억 배럴(11/13) — 5년 평균 −3%",
+     "trend": "up",
+     "source": "EIA WPSR / Reuters",
+     "url": "https://boereport.com/2026/11/18/us-crude-stocks-gasoline-and-distillate-inventories-rise-eia-says/amp/"
+    },
+    {
+     "name": "정제 마진",
+     "value": "3-2-1 크랙 7월 사상 최고 약 $70, 고수준 지속",
+     "trend": "down",
+     "source": "OPIS / Hydrocarbon Processing",
+     "url": "https://hydrocarbonprocessing.com/news/2026/07/us-refiner-margins-hit-new-records-as-fuel-shortage-concerns-grow/"
+    },
+    {
+     "name": "XLE / S&P500 상대성과",
+     "value": "12개월 +31%, 3개월 약 0%",
+     "trend": "flat",
+     "source": "자체 계산(site/data)",
+     "url": "https://www.ssga.com/us/en/intermediary/etfs/the-energy-select-sector-spdr-fund-xle"
+    }
+   ],
+   "experts": "조사기관·IB 다수는 2027년 유가 하락을 기본 경로로 본다: EIA 브렌트 2027년 $86(4분기 $77), 골드만 2027년 말 $78·약 2mb/d 과잉, 모닝스타 $71, IEA는 4분기부터 과잉 전환. 반면 BofA($80 지지)·OPEC(2027년 수요 +2.55mb/d)은 상대적으로 낙관적이며, 12월 1일 호르무즈 기뢰 피격은 공급 차질 꼬리위험 진영의 근거를 강화했다. 종목 목표가는 대형 통합·E&P·정유는 하향(번스타인, 씨티 MPC, 레이먼드 제임스 EOG), 미드스트림은 상향(TD Cowen TRGP $365, OKE 등급 상향)으로 갈린다. 우리는 하루 반등보다 2027년 과잉과 이익 정점을 더 무겁게 본다.",
+   "forecast": {
+    "exp6": 0.017887797986419533,
+    "exp12": 0.040653303026775195,
+    "p10_6": -0.14337812863132937,
+    "p90_6": 0.17799743700080684,
+    "prob_up_6": 0.60475,
+    "prob_dd50_6": 0.005
+   },
+   "model_backtest_by_month": {
+    "1": {
+     "n": 262,
+     "ic": 0.02545146678366089,
+     "dir_hit": 0.5877862595419847,
+     "bias": 0.006190063082079367,
+     "cover80": 0.7213740458015268
+    },
+    "3": {
+     "n": 260,
+     "ic": -0.04295667499255312,
+     "dir_hit": 0.6269230769230769,
+     "bias": 0.0002797991053083426,
+     "cover80": 0.7038461538461539
+    },
+    "6": {
+     "n": 257,
+     "ic": -0.15425080985859796,
+     "dir_hit": 0.6964980544747081,
+     "bias": 0.011380241706885785,
+     "cover80": 0.7354085603112841
+    },
+    "12": {
+     "n": 251,
+     "ic": -0.09964448013306947,
+     "dir_hit": 0.7569721115537849,
+     "bias": 0.01592887512286456,
+     "cover80": 0.6693227091633466
+    },
+    "24": {
+     "n": 239,
+     "ic": -0.0057201129076969014,
+     "dir_hit": 0.7447698744769874,
+     "bias": 0.012500231584612331,
+     "cover80": 0.6652719665271967
+    },
+    "36": {
+     "n": 227,
+     "ic": 0.07917174874316868,
+     "dir_hit": 0.801762114537445,
+     "bias": -0.06078303621960213,
+     "cover80": 0.748898678414097
+    },
+    "60": {
+     "n": 203,
+     "ic": 0.3260711680773549,
+     "dir_hit": 0.916256157635468,
+     "bias": -0.09675626265575521,
+     "cover80": 0.812807881773399
+    }
+   },
+   "track_live": {
+    "5": {
+     "label": "1주",
+     "n": 0,
+     "n_eff": 0
+    },
+    "21": {
+     "label": "1개월",
+     "n": 0,
+     "n_eff": 0
+    },
+    "63": {
+     "label": "3개월",
+     "n": 0,
+     "n_eff": 0
+    },
+    "126": {
+     "label": "6개월",
+     "n": 0,
+     "n_eff": 0
+    },
+    "252": {
+     "label": "1년",
+     "n": 0,
+     "n_eff": 0
+    }
+   },
+   "book_now": {
+    "weight": 0.3241029733021028,
+    "mix_weight": 0.3241029733021028,
+    "base_weight": 0.45211257263642046,
+    "tilt": 1.0340090826564747,
+    "carry": 0.5970083666666667,
+    "multiplier": 0.6173120735552403,
+    "skill": 0.0,
+    "ic": -0.17754631182983655,
+    "funding_ann": 0.04029916333333333,
+    "vol": 0.25
+   }
+  },
+  "TMF": {
+   "page": "https://dream-tmf.vercel.app/",
+   "analysis_date": "2026-12-02",
+   "price": 28.049999237060547,
+   "price_date": "2026-12-01",
+   "headline": "30년물 5.41%·2년물 4.84% 동반 급등 — 인상 3회 반영, TMF 약세 유지",
+   "summary": "12/1 JOLTS 구인 774만건(예상 743만)·ISM 제조업 55.4·유가 4% 급등에 미 국채 전 구간 금리가 약 10bp 올랐다. 10년물은 5.0% 위로 다시 올라섰고 30년물은 5.41%, 2년물은 4.84%다. 시장은 2027년 11월까지 25bp 인상 최소 3회를 반영하기 시작했다. 12/9 50bp 인상 확률도 약 10%로 높아졌다. TMF 는 차입비용(2×rf 약 8.4%)이 오르는 데다 손익분기 금리 변화가 +2bp에 불과해 6~12개월은 약세 쪽 중립으로 본다. 3~5년은 실질금리 2.9%와 볼록성을 근거로 완만한 긍정을 유지한다.",
+   "regime": "금리 고점권 · 연준 재인상 사이클(평행 상승·베어 플래트닝)",
+   "industry_score": -0.5,
+   "drivers_bull": [
+    "밸류에이션: 30년물 5.4%와 10년 실질금리 2.9%는 1980년대 이후 장기 사이클에서도 상위권이다(10년 z점수 +1.74). 블랙록은 금리가 '충분히 높다'고 보고, 10년물이 약 70bp 더 올라야 1년 총수익이 마이너스가 된다고 본다.",
+    "텀프리미엄(ACM 0.72%)과 BEI(2.15%)가 함께 낮다. 장기금리 상승분은 대부분 연준 경로 때문이므로 인상 사이클이 정점을 지나면 빠르게 되돌려질 수 있다.",
+    "포지션: 투기 세력이 국채선물 순매수로 돌아섰고 일본 쪽 분석도 '2027년 인상의 끝 → 미 장기금리 5% 근처에서 4%대로 반전'을 예상한다. IB 다수(GS 4.6%, ING 4.5~4.75%, TD 4.35%, WSJ 서베이 4.78%)도 2027년 말 10년물 하락을 본다.",
+    "정책금리가 4%를 넘으면 경기 둔화와 신용 이벤트 위험이 커진다. 이틀간 SRF 650억달러 차입 같은 자금시장 긴장이나 AI주 급락이 오면 장기물이 급락(금리)할 수 있다. 이때 볼록성(C≈146)이 TMF 이득을 키운다."
+   ],
+   "drivers_bear": [
+    "연준 경로 상향: 2027년 11월까지 25bp 인상 최소 3회가 반영되기 시작했고, 100bp 인상 확률도 27.5%로 올랐다. 2년물이 4.84%까지 올라 3개월물(4.21%)도 따라 오르면 TMF 차입비용(2×rf)이 9%에 다가간다.",
+    "지표 호조: JOLTS 774만건(예상 743만), ISM 55.4로 경기가 식지 않고 있다. 12/4 고용지표까지 강하면 12/9 50bp(현재 9.4%)나 1월 연속 인상 확률이 더 오른다.",
+    "유가: WTI 가 호르무즈 해협 운송 차질로 하루 4~5% 올라 약 86달러가 됐다. 10월 근원 PCE 3.3%가 이미 오른 상태라 2차 파급이 걱정된다.",
+    "수급·해외: 11월 30년물 입찰 응찰률이 2.36으로 약했다. BOJ 12월 인상 확률은 86%이고 일본 2년물 입찰 수요가 약해 일본 자금의 미국채 수요가 줄 수 있다. 월초 국채 결제 때 은행들이 SRF 로 650억달러를 빌린 것도 레포 시장의 소화 부담을 보여준다.",
+    "모델: 금리가 그대로일 때 12개월 기대수익은 −1.3%이고 손익분기 금리 변화는 +1.8bp다. 장기금리가 '높은 수준에서 오래' 머물면 TMF 는 시간가치를 잃는다."
+   ],
+   "watch": [
+    "12/3 ADP·ISM 서비스업(가격지수)",
+    "12/4 11월 고용보고서(컨센서스 +9만·4.1%) — FOMC 전 마지막 고용 지표",
+    "12/9 FOMC 결정·점도표·Warsh 의장 회견 — 25bp vs 50bp, 2027년 점도표(9월 2027말 4.125%)",
+    "12/10 11월 CPI — 근원 0.3% 지속 여부, 이어 10년·30년물 리오프닝 입찰($39bn·$22bn)",
+    "12/18~19 BOJ 회의(인상 확률 86%)·일본 초장기 금리"
+   ],
+   "indicators": [
+    {
+     "name": "FOMC 정책금리·12/9 회의",
+     "value": "3.75~4.00% (12/9 25bp 90.5%·50bp 9.4%)",
+     "trend": "up",
+     "source": "CME FedWatch(rallies.ai·뉴스핌 인용, 12/1)",
+     "url": "https://rallies.ai/news/us-treasuries-sell-off-after-strong-economic-data-boosts-rate-hike-odds-e07601555d5239df"
+    },
+    {
+     "name": "미국 30년물 금리",
+     "value": "5.41% (+8~11bp, 12/1)",
+     "trend": "up",
+     "source": "rallies.ai·야후 파이낸스(모델 rates)",
+     "url": "https://rallies.ai/news/us-treasuries-sell-off-after-strong-economic-data-boosts-rate-hike-odds-e07601555d5239df"
+    },
+    {
+     "name": "미국 10년물 금리",
+     "value": "5.02~5.05% (+10~12bp, 5% 재돌파)",
+     "trend": "up",
+     "source": "Trading Economics·뉴스핌",
+     "url": "https://tradingeconomics.com/united-states/government-bond-yield/news/605965"
+    },
+    {
+     "name": "커브 2s10s·2s30s",
+     "value": "2s10s 약 +0.20%p, 2s30s 약 +0.58%p (2년 4.83~4.84%)",
+     "trend": "flat",
+     "source": "rallies.ai(12/1)",
+     "url": "https://rallies.ai/news/us-treasuries-sell-off-after-strong-economic-data-boosts-rate-hike-odds-e07601555d5239df"
+    },
+    {
+     "name": "JOLTS 구인(10월)",
+     "value": "773.9만건 (예상 743만, 9월 750만)",
+     "trend": "up",
+     "source": "BLS(뉴스핌 보도)",
+     "url": "https://www.newspim.com/news/view/20261202000012"
+    },
+    {
+     "name": "ISM 제조업(11월)",
+     "value": "55.4 (예상 55.0, 10월 55.5)",
+     "trend": "flat",
+     "source": "ISM(Investing.com 보도)",
+     "url": "https://www.investing.com/news/forex-news/treasury-yields-above-5-as-ism-data-keeps-fed-hike-bets-alive-93CH-5059149"
+    },
+    {
+     "name": "PCE 물가(10월)",
+     "value": "헤드라인 3.8% y/y, 근원 3.3%",
+     "trend": "up",
+     "source": "BEA(CNBC 보도, 11/25)",
+     "url": "https://www.cnbc.com/2026/11/25/pce-inflation-report-october-2026.html"
+    },
+    {
+     "name": "최근 30년물 입찰(11/12)",
+     "value": "5.441%, 테일 0.4bp, 응찰률 2.36",
+     "trend": "down",
+     "source": "Newsquawk·미 재무부",
+     "url": "https://www.newsquawk.com/headlines/us-sells-usd-25bln-of-30-year-bonds-tail-04bps-"
+    },
+    {
+     "name": "10년 텀프리미엄(ACM)",
+     "value": "0.72% (10/7 0.99%에서 하락)",
+     "trend": "down",
+     "source": "IndraStra(뉴욕연은 ACM)",
+     "url": "https://www.indrastra.com/2026/11/long-treasury-yields-have-changed-their.html"
+    },
+    {
+     "name": "10년 기대인플레·실질금리",
+     "value": "BEI 2.15%, 실질 2.903%(11/19 TIPS 입찰)",
+     "trend": "flat",
+     "source": "TIPSWatch",
+     "url": "https://tipswatch.com/2026/11/19/10-year-tips-auction-gets-real-yield-of-2-903-highest-in-24-years/"
+    }
+   ],
+   "experts": "다수 의견은 10년물이 2027년 상반기까지 5% 안팎에 머물고 연말에 4.75~4.85%로 천천히 내려간다는 것이다(WSJ 서베이 4.78%, BofA 4.75%). 낙관 진영(GS 4.6%, TD 4.35%, ING 4.5~4.75%, 블랙록 '금리 충분히 높음')은 12월 전후가 매파 정점이라고 본다. 비관 진영(도이치 2027년 말 5.05%, JPM WM 2027년 중반 5.00~5.50%, BNP 2027년 5% 상회)은 재정·발행·추가 인상을 근거로 든다. 12/1 지표 호조로 시장 내재 경로는 비관 진영 쪽으로 기울었다. 우리는 장기물 하락 방향에는 동의하지만 속도는 컨센서스보다 느리게 본다. 4%대 단기금리로 레버리지를 조달하는 TMF 에는 금리가 천천히 내려가는 경로가 불리하다.",
+   "forecast": {
+    "exp6": -0.03826826853471235,
+    "exp12": -0.06388587211123908,
+    "p10_6": -0.29936745838304635,
+    "p90_6": 0.3390981791356973,
+    "prob_up_6": 0.466,
+    "prob_dd50_6": 0.02925
+   },
+   "model_backtest_by_month": {
+    "1": {
+     "n": 442,
+     "ic": 0.13750173322742087,
+     "dir_hit": 0.5316742081447964,
+     "bias": 0.003129333779916532,
+     "cover80": 0.8665158371040724
+    },
+    "3": {
+     "n": 440,
+     "ic": 0.08709175824164901,
+     "dir_hit": 0.4909090909090909,
+     "bias": 0.02810577682330817,
+     "cover80": 0.8977272727272727
+    },
+    "6": {
+     "n": 437,
+     "ic": 0.044727569529326126,
+     "dir_hit": 0.5446224256292906,
+     "bias": 0.044736098703292315,
+     "cover80": 0.8993135011441648
+    },
+    "12": {
+     "n": 431,
+     "ic": -0.03165135249658059,
+     "dir_hit": 0.5104408352668214,
+     "bias": 0.06807927949327963,
+     "cover80": 0.8955916473317865
+    },
+    "24": {
+     "n": 419,
+     "ic": 0.07491468481937166,
+     "dir_hit": 0.45584725536992843,
+     "bias": 0.21772860328603838,
+     "cover80": 0.9021479713603818
+    },
+    "36": {
+     "n": 407,
+     "ic": 0.0917120652858013,
+     "dir_hit": 0.4226044226044226,
+     "bias": 0.4231443310098921,
+     "cover80": 0.8943488943488943
+    },
+    "60": {
+     "n": 383,
+     "ic": 0.10468962422713608,
+     "dir_hit": 0.3524804177545692,
+     "bias": 0.8643358487892787,
+     "cover80": 0.9033942558746736
+    }
+   },
+   "track_live": {
+    "5": {
+     "label": "1주",
+     "n": 0,
+     "n_eff": 0
+    },
+    "21": {
+     "label": "1개월",
+     "n": 0,
+     "n_eff": 0
+    },
+    "63": {
+     "label": "3개월",
+     "n": 0,
+     "n_eff": 0
+    },
+    "126": {
+     "label": "6개월",
+     "n": 0,
+     "n_eff": 0
+    },
+    "252": {
+     "label": "1년",
+     "n": 0,
+     "n_eff": 0
+    }
+   },
+   "book_now": {
+    "weight": 0.0,
+    "mix_weight": 0.0,
+    "base_weight": 0.0,
+    "tilt": 0.8641268766300391,
+    "carry": 1.070272815067008,
+    "multiplier": 0.0,
+    "skill": 0.022968749999999996,
+    "ic": 0.2550901032435527,
+    "funding_ann": -0.01449500166666667,
+    "vol": 0.5156688846478216
+   }
+  }
+ }
+}

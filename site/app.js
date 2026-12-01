@@ -246,13 +246,11 @@
   }
 
   function wealthLines(colors) {
+    // 핵심 3선만 · 색을 겹치지 않게
     return [
-      { key: "order", name: "실제 주문", color: colors.order, width: 2.2 },
-      { key: "order_net", name: "실제 주문 · 보유비용 차감", color: colors.order, width: 1.4, dash: [4, 3] },
-      { key: "mix", name: "목표 비중", color: colors.mix, width: 1.6 },
-      { key: "bench", name: "주식 3종 동일가중", color: colors.base, width: 1.2 },
-      { key: "proxy_order", name: "실제 주문 · 시장지수 검증", color: colors.order, width: 1.8, dash: [2, 3] },
-      { key: "proxy_mix", name: "목표 비중 · 시장지수 검증", color: colors.mix, width: 1.5, dash: [2, 3] }
+      { key: "order", name: "실제 주문", color: "#c27a00", width: 2.4 },
+      { key: "mix", name: "목표 비중", color: "#4f46e5", width: 2.0 },
+      { key: "bench", name: "주식 3종 동일가중", color: "#0f9d6b", width: 1.6 }
     ];
   }
 
@@ -502,7 +500,8 @@
     ], { signed: false, percent: true });
     legend("multLegend", [
       { name: "전망으로 조정", color: colors.mix },
-      { name: "보유비용으로 조정", color: colors.order }
+      { name: "보유비용으로 조정", color: colors.order },
+      { name: "종합 판단으로 조정", color: colors.base }
     ]);
     function lift(code, key) {
       var value = sleeveField(sleeves, code, key);
@@ -511,7 +510,8 @@
     }
     drawHBars(document.getElementById("multBars"), ORDER, [
       { name: "전망으로 조정", color: colors.mix, values: ORDER.map(function (code) { return lift(code, "tilt"); }) },
-      { name: "보유비용으로 조정", color: colors.order, values: ORDER.map(function (code) { return lift(code, "carry"); }) }
+      { name: "보유비용으로 조정", color: colors.order, values: ORDER.map(function (code) { return lift(code, "carry"); }) },
+      { name: "종합 판단으로 조정", color: colors.base, values: ORDER.map(function (code) { return lift(code, "review_eff"); }) }
     ], { signed: true, percent: true });
     var live = data.live;
     if (live && live.rows) {
@@ -807,6 +807,115 @@
     return value > 0 ? "up" : "down";
   }
 
+  function closeTradeWhy() {
+    var modal = document.getElementById("tradeWhy");
+    if (modal) modal.hidden = true;
+  }
+
+  function whyParagraphs(text, fallback) {
+    var raw = String(text || "").trim() || String(fallback || "").trim();
+    if (!raw) return [];
+    return raw.split(/\n+/).map(function (part) {
+      return String(part || "").trim();
+    }).filter(Boolean);
+  }
+
+  function appendWhyBlock(host, fill, opts) {
+    opts = opts || {};
+    var isBuy = String(fill.side || "").toUpperCase() === "BUY";
+    var sideLabel = isBuy ? "매수" : "매도";
+    var section = el("section", "why-block" + (opts.multi ? " why-block-multi" : ""));
+    if (opts.multi) {
+      var heading = el(
+        "h4",
+        "why-block-title",
+        (opts.index != null ? opts.index + ". " : "") +
+          (fill.code || "") + " · " + sideLabel +
+          (fill.quote == null ? "" : " · " + usd(fill.quote, 2) + " USDT")
+      );
+      section.appendChild(heading);
+    }
+    var meta = [
+      ["언제", fill.time || "—"],
+      ["무엇", fill.code || "—"],
+      ["어떻게", sideLabel],
+      ["얼마", fill.quote == null ? "—" : usd(fill.quote, 2) + " USDT"]
+    ];
+    var dl = el("dl", "why-meta");
+    meta.forEach(function (pair) {
+      // 여러 건일 때는 제목에 이미 있으므로 메타는 시각만
+      if (opts.multi && pair[0] !== "언제") return;
+      dl.appendChild(el("dt", "", pair[0]));
+      var dd = el("dd", pair[0] === "어떻게" ? ("why-side " + (isBuy ? "buy" : "sell")) : "", pair[1]);
+      dl.appendChild(dd);
+    });
+    if (dl.children.length) section.appendChild(dl);
+    whyParagraphs(
+      fill.why,
+      (fill.code || "") + "를 " + sideLabel + "해 목표 비중에 맞췄습니다."
+    ).forEach(function (para) {
+      section.appendChild(el("p", "why-text", para));
+    });
+    host.appendChild(section);
+  }
+
+  function showTradeWhy(fillOrList) {
+    var modal = document.getElementById("tradeWhy");
+    var body = document.getElementById("tradeWhyBody");
+    var title = document.getElementById("tradeWhyTitle");
+    if (!modal || !body || fillOrList == null) return;
+    var list = Array.isArray(fillOrList) ? fillOrList.slice() : [fillOrList];
+    list = list.filter(Boolean);
+    if (!list.length) return;
+    body.innerHTML = "";
+    if (list.length === 1) {
+      var one = list[0];
+      var isBuy = String(one.side || "").toUpperCase() === "BUY";
+      if (title) {
+        title.textContent = "왜 " + (one.code || "") + "를 " + (isBuy ? "매수" : "매도") + "했나요?";
+      }
+      appendWhyBlock(body, one, { multi: false });
+    } else {
+      if (title) title.textContent = "이날 바뀐 항목 " + list.length + "건";
+      list.forEach(function (fill, i) {
+        appendWhyBlock(body, fill, { multi: true, index: i + 1 });
+      });
+    }
+    modal.hidden = false;
+  }
+
+  function placeTradeMarks(fillsByIndex, values, xOf, yOf) {
+    var host = document.getElementById("bookTradeMarks");
+    if (!host) return;
+    host.innerHTML = "";
+    Object.keys(fillsByIndex).forEach(function (key) {
+      var idx = Number(key);
+      var bundle = fillsByIndex[idx] || [];
+      var x = xOf(idx);
+      var y = yOf(values[idx]);
+      var buys = bundle.filter(function (f) { return String(f.side || "").toUpperCase() === "BUY"; });
+      var sells = bundle.filter(function (f) { return String(f.side || "").toUpperCase() === "SELL"; });
+      function addMark(list, isBuy, yOffset) {
+        if (!list.length) return;
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "trade-mark " + (isBuy ? "buy" : "sell");
+        btn.style.left = x + "px";
+        btn.style.top = (y + yOffset) + "px";
+        btn.textContent = isBuy ? "▲" + (list.length > 1 ? list.length : "") : "▼" + (list.length > 1 ? list.length : "");
+        btn.title = (isBuy ? "매수" : "매도") + " " + list.length + "건 · 클릭하면 변경 사유";
+        btn.setAttribute("aria-label", btn.title);
+        btn.addEventListener("click", function (ev) {
+          ev.stopPropagation();
+          showTradeWhy(list);
+        });
+        host.appendChild(btn);
+      }
+      addMark(buys, true, 14);
+      addMark(sells, false, -14);
+    });
+  }
+
   function drawBookChart(book, hoverIndex) {
     var canvas = document.getElementById("bookChart");
     if (!canvas) return;
@@ -821,6 +930,8 @@
       ctx.fillText("기록이 두 점 이상 쌓이면 평가금액 곡선이 그려집니다.", 12, 28);
       canvas.__hit = null;
       legend("bookLegend", []);
+      var emptyMarks = document.getElementById("bookTradeMarks");
+      if (emptyMarks) emptyMarks.innerHTML = "";
       return;
     }
     var useMoney = hist.some(function (row) { return row.value_usdt != null; });
@@ -973,41 +1084,13 @@
       if (key < tsKey(hist[0].t)) return 0;
       return best;
     }
-    function drawTradeArrow(x, y, isBuy) {
-      var buyColor = colors.up || "#1a7f4b";
-      var sellColor = cssVar("--down", "#d64545");
-      ctx.fillStyle = isBuy ? buyColor : sellColor;
-      ctx.beginPath();
-      if (isBuy) {
-        // ▲ 매수: 선 아래에서 위를 가리킴
-        ctx.moveTo(x, y - 9);
-        ctx.lineTo(x - 5.5, y + 2);
-        ctx.lineTo(x + 5.5, y + 2);
-      } else {
-        // ▼ 매도: 선 위에서 아래를 가리킴
-        ctx.moveTo(x, y + 9);
-        ctx.lineTo(x - 5.5, y - 2);
-        ctx.lineTo(x + 5.5, y - 2);
-      }
-      ctx.closePath();
-      ctx.fill();
-    }
     var fillsByIndex = {};
     ((book && book.fills) || []).forEach(function (fill) {
       var idx = nearestIndex(fill.time);
       if (!fillsByIndex[idx]) fillsByIndex[idx] = [];
       fillsByIndex[idx].push(fill);
     });
-    Object.keys(fillsByIndex).forEach(function (key) {
-      var idx = Number(key);
-      var bundle = fillsByIndex[idx];
-      var x = xOf(idx);
-      var y = yOf(values[idx]);
-      var buys = bundle.filter(function (f) { return String(f.side || "").toUpperCase() === "BUY"; });
-      var sells = bundle.filter(function (f) { return String(f.side || "").toUpperCase() === "SELL"; });
-      if (buys.length) drawTradeArrow(x, y + 12, true);
-      if (sells.length) drawTradeArrow(x, y - 12, false);
-    });
+    placeTradeMarks(fillsByIndex, values, xOf, yOf);
 
     // 시작점 마커 + 「운용개시」
     var x0 = xOf(0), y0 = yOf(values[0]);
@@ -1036,8 +1119,8 @@
     ctx.textAlign = "left";
     legend("bookLegend", [
       { name: "DREAM-ETF", color: values[values.length - 1] >= zero ? colors.up : cssVar("--down", "#d64545"), bold: true },
-      { name: "▲ 매수", color: colors.up || "#1a7f4b" },
-      { name: "▼ 매도", color: cssVar("--down", "#d64545") }
+      { name: "▲ 매수(클릭)", color: colors.up || "#1a7f4b" },
+      { name: "▼ 매도(클릭)", color: cssVar("--down", "#d64545") }
     ].concat(peerSeries.map(function (series) { return { name: series.code, color: series.color }; })));
     canvas.__hit = {
       kind: "line", padL: padL, padR: padR, padT: padT, padB: padB, n: values.length,
@@ -1142,11 +1225,20 @@
       pct(1, 0, false),
       hasUpnl ? (usd(sumUpnl, 2, true) + " USDT") : "—"
     ]);
-    fillTable("fillTbl", ["시각", "상품", "매수/매도", "금액", "수수료"], (book.fills || []).map(function (row) {
+    fillTable("fillTbl", ["시각", "상품", "매수/매도", "금액", "사유"], (book.fills || []).map(function (row) {
+      var whyBtn = document.createElement("button");
+      whyBtn.type = "button";
+      whyBtn.className = "fill-why-btn";
+      whyBtn.textContent = "보기";
+      whyBtn.title = "변경 사유 보기";
+      whyBtn.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        showTradeWhy(row);
+      });
       return [
         row.time, row.code, row.side === "BUY" ? "매수" : "매도",
         row.quote == null ? "—" : usd(row.quote, 2) + " USDT",
-        row.fee == null ? "—" : usd(row.fee, 4) + " USDT"
+        whyBtn
       ];
     }));
     note.textContent = "";
@@ -1165,12 +1257,13 @@
     var liveNet = book.pnl.net_usdt;
     var rows = [[
       cell("DREAM-ETF", { bold: true, cls: "name-emph" }),
-      cell("실계좌", { bold: true }),
+      cell("계좌현황", { bold: true }),
       cell(liveNet == null ? "—" : usd(liveNet, 2, true) + " USDT", { bold: true }),
       cell(pctFine(liveRet), { bold: true }),
       cell("—", { bold: true })
     ]].concat(peers.map(function (peer) {
-      var gap = (peer.ret == null || liveRet == null) ? null : (liveRet - peer.ret);
+      // DREAM 대비 = 상대 펀드 − DREAM (상대가 뒤지면 −)
+      var gap = (peer.ret == null || liveRet == null) ? null : (peer.ret - liveRet);
       return [
         peer.code,
         peer.name || peer.code,
@@ -1182,8 +1275,7 @@
     fillTable("peerTbl", ["코드", "상품", "손익", "수익률", "DREAM 대비"], rows, null, "peer-row");
     if (note) {
       note.textContent = peers.length
-        ? "운용개시(" + (book.start || "—") + ") 종가를 같은 기준금액으로 맞춰 비교합니다. " +
-          peers.map(function (p) { return p.code + ": " + (p.note || ""); }).join(" · ")
+        ? "운용개시(" + (book.start || "—") + ") 종가를 같은 기준금액으로 맞춰 비교합니다. 「DREAM 대비」는 상대 펀드 − DREAM입니다."
         : "비교 ETF 가격을 아직 불러오지 못했습니다.";
     }
   }
@@ -1291,7 +1383,11 @@
     rows.forEach(function (row, rowIndex) {
       var tr = el("tr", rowIndex === 0 && emphFirstCls ? emphFirstCls : null);
       row.forEach(function (value) {
-        if (value && typeof value === "object" && !Array.isArray(value)) {
+        if (value && typeof value === "object" && value.nodeType) {
+          var tdNode = el("td");
+          tdNode.appendChild(value);
+          tr.appendChild(tdNode);
+        } else if (value && typeof value === "object" && !Array.isArray(value)) {
           var td = el("td", value.cls || null);
           if (value.bold) {
             var strong = el("strong", null, value.text);
@@ -1336,6 +1432,100 @@
     ];
     if (vol != null) lines.splice(2, 0, "지금 예상 흔들림 " + pct(vol, 1, false));
     return lines.join("\n");
+  }
+
+  // ---- 전망 검증 · 종합 판단 카드
+  var STANCE_CLS = { "동의": "agree", "부분 동의": "partial", "반대": "against" };
+  function stancePill(stance) {
+    var span = el("span", "pill " + (STANCE_CLS[stance] || ""), stance || "판단 없음");
+    return span;
+  }
+  function listInto(id, items) {
+    var host = document.getElementById(id);
+    if (!host) return;
+    host.innerHTML = "";
+    (items || []).forEach(function (text) { host.appendChild(el("li", null, text)); });
+    if (!items || !items.length) host.appendChild(el("li", null, "—"));
+  }
+  function trackCell(row, withBand) {
+    if (!row || !row.n) return "대기";
+    var out = (row.hit == null ? "—" : pct(row.hit, 0, false)) + " · n" + row.n + "(" + (row.n_eff || 0) + ")";
+    if (withBand && row.cover80 != null) out += " · 구간 " + pct(row.cover80, 0, false);
+    return out;
+  }
+  function btOf(card, months) {
+    var hit = null;
+    (card.bt || []).forEach(function (row) { if (Number(row.m) === months) hit = row.model || {}; });
+    return hit || {};
+  }
+  function renderReview(data) {
+    if (!document.getElementById("reviewCard")) return;
+    var review = data.review || {};
+    var track = data.track || {};
+    var sleeves = data.sleeves || [];
+    document.getElementById("reviewAsOf").textContent = review.present ? "판단 " + (review.date || "") : "오늘 판단 없음";
+    document.getElementById("reviewHeadline").textContent = review.present ? (review.headline || "") : "오늘은 독립 종합 판단이 없어 사이트 전망과 기록 검증만으로 배분했습니다.";
+    document.getElementById("reviewSummary").textContent = review.summary || "";
+    document.getElementById("reviewVerdict").textContent = review.track_verdict ? "기록 검증 판단: " + review.track_verdict : "";
+    fillTable("reviewTbl", ["상품", "사이트 결론", "판단", "독립 시각", "판단 배수", "반영 배수", "최종 조정"], sleeves.map(function (card) {
+      var rv = card.review || {};
+      function x(v) { return v == null ? "—" : Number(v).toFixed(2); }
+      return [
+        card.code,
+        cell(rv.site_view || card.headline || "—", { cls: "wrap" }),
+        stancePill(rv.stance),
+        cell(rv.our_view || "—", { cls: "wrap" }),
+        x(card.review_mult),
+        x(card.review_eff),
+        cell(x(card.multiplier), { bold: true })
+      ];
+    }));
+    document.getElementById("reviewWeight").textContent = (review.weight_note || "") +
+      " 최종 조정 = 전망 조정 × 보유비용 조정 × 반영 배수(0~1.6배).";
+    fillTable("trackTbl", ["상품", "백테스트 12개월 IC", "백테스트 80% 구간 적중", "실전 1주 방향", "실전 1개월 방향·구간", "실전 3개월", "전망 반영 비율"], sleeves.map(function (card) {
+      var b12 = btOf(card, 12);
+      var live = card.track_live || {};
+      return [
+        card.code,
+        b12.ic == null ? "—" : (b12.ic >= 0 ? "+" : "") + Number(b12.ic).toFixed(3),
+        b12.cover80 == null ? "—" : pct(b12.cover80, 0, false),
+        trackCell(live["5"], false),
+        trackCell(live["21"], true),
+        trackCell(live["63"], false),
+        cell(pct(card.skill, 0, false), { bold: true })
+      ];
+    }));
+    var cross = (track.cross || {})["21"] || {};
+    var own = (track.review || {})["21"] || {};
+    document.getElementById("trackNote").textContent =
+      "실전 기록은 " + (track.first_forecast || "—") + "부터 사이트가 실제로 낸 전망 " + (track.n_forecasts || 0) + "건을 이 포트폴리오가 직접 채점합니다(채점 완료 " +
+      (track.n_scored || 0) + "개, 만기 대기 " + (track.n_pending || 0) + "개). 방향 적중 · n 표본(겹치지 않는 표본) · 구간 = 전망의 80% 범위 안에 실제가 들어온 비율(80% 근처가 정상). " +
+      "1개월 기준 상품 간 순위 IC " + (cross.ic == null ? "—(표본 대기)" : Number(cross.ic).toFixed(2) + " (" + cross.n_dates + "일)") +
+      ", 종합 판단 자체의 순위 IC " + (own.ic == null ? "—(표본 대기)" : Number(own.ic).toFixed(2) + " (" + own.n_dates + "일)") +
+      ". 백테스트는 하위 사이트가 과거 시점마다 정량 모델을 다시 돌린 기록이라 클로드 업황 분석은 들어 있지 않습니다. 실전 1개월 겹치지 않는 표본이 20개가 되기 전에는 반영 비율을 절반으로 둡니다.";
+    listInto("crossList", review.cross_checks);
+    listInto("pfRisk", review.portfolio_risks);
+    listInto("reviewWatch", review.watch);
+    var host = document.getElementById("reviewSleeves");
+    host.innerHTML = "";
+    sleeves.forEach(function (card) {
+      var rv = card.review;
+      var box = el("div", "review-sleeve");
+      var h = el("h4", null, card.code + " ");
+      h.appendChild(stancePill(rv ? rv.stance : null));
+      if (rv && rv.confidence != null) h.appendChild(el("span", "muted", "확신 " + pct(rv.confidence, 0, false)));
+      box.appendChild(h);
+      if (!rv) { box.appendChild(el("div", "muted", "판단 없음")); host.appendChild(box); return; }
+      if (rv.record) box.appendChild(el("div", null, "기록: " + rv.record));
+      (rv.issues || []).forEach(function (text) { box.appendChild(el("div", null, "· " + text)); });
+      (rv.evidence || []).forEach(function (ev) {
+        var line = el("div", "ev", "[" + (ev.result || "—") + "] " + (ev.claim || "") + (ev.note ? " — " + ev.note : "") + " ");
+        if (ev.url) { var a = el("a", null, "출처"); a.href = ev.url; a.target = "_blank"; a.rel = "noopener"; line.appendChild(a); }
+        box.appendChild(line);
+      });
+      if (rv.why) box.appendChild(el("div", null, "배수 " + (card.review_mult == null ? "—" : Number(card.review_mult).toFixed(2)) + ": " + rv.why));
+      host.appendChild(box);
+    });
   }
 
   function render(data) {
@@ -1396,6 +1586,7 @@
     badge.className = "badge" + (meta.stance === "관망" ? " stale" : "");
 
     renderFact(data);
+    renderReview(data);
     renderHeat(data.risk || {});
 
     var fScale = 0.1;
@@ -1501,7 +1692,7 @@
           Number(risk.hedge_corr_zero == null ? 0.1 : risk.hedge_corr_zero).toFixed(1) + " 이상이면 0입니다.";
     }
     var contrib = risk.risk_contrib || {};
-    fillTable("riskTbl", ["상품", "3년 수익", "흔들림", "위험 나눔", "전망 조정", "비용 조정", "합친 조정", "목표 비중", "위험 기여", "실제 주문"], sleeves.map(function (card) {
+    fillTable("riskTbl", ["상품", "3년 수익", "흔들림", "위험 나눔", "전망 조정", "비용 조정", "판단 조정", "합친 조정", "목표 비중", "위험 기여", "실제 주문"], sleeves.map(function (card) {
       function x(v) { return v == null ? "—" : Number(v).toFixed(2); }
       return [
         card.code,
@@ -1510,6 +1701,7 @@
         pct(card.base_weight, 0),
         x(card.tilt),
         x(card.carry),
+        x(card.review_eff),
         x(card.multiplier),
         pct(card.mix_weight, 0),
         pct(contrib[card.code], 0, false),
@@ -1524,7 +1716,7 @@
       });
       return row;
     });
-    if (risk.corr) fillTable("corrTbl", ["같이 움직임"].concat(codes), corrRows);
+    if (risk.corr) fillTable("corrTbl", ["상관관계"].concat(codes), corrRows);
 
     var rules = document.getElementById("rules");
     rules.innerHTML = "";
@@ -1533,6 +1725,12 @@
   }
 
   document.addEventListener("click", function (ev) {
+    var closer = ev.target.closest("[data-close]");
+    if (closer) {
+      var closeId = closer.getAttribute("data-close");
+      if (closeId === "tradeWhy") closeTradeWhy();
+      return;
+    }
     var btn = ev.target.closest("[data-detail]");
     if (!btn) return;
     var panel = document.getElementById(btn.getAttribute("data-detail"));
@@ -1544,6 +1742,9 @@
     btn.textContent = willOpen ? "닫기" : (btn.getAttribute("data-label") || "세부내역");
     // 숨겨져 있던 캔버스(종이 장부 등)는 폭이 0이라 열릴 때 다시 그린다.
     if (willOpen && window.__book) paintCharts(window.__book);
+  });
+  document.addEventListener("keydown", function (ev) {
+    if (ev.key === "Escape") closeTradeWhy();
   });
 
   var stored = localStorage.getItem("dream-etf-theme");

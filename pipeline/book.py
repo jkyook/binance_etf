@@ -34,7 +34,10 @@ from pipeline.config import (
     SYMBOLS,
     TARGET_VOL,
     FEE_ONE_WAY,
+    REVIEW_FULL_N,
+    REVIEW_WEIGHT,
     TILT_MAX,
+    TRACK_H,
 )
 from pipeline.factsheet import _beta, _wealth, build_factsheet, path_stats, risk_grade
 from pipeline.proxy import PROXY, PROXY_NAME, align, proxy_sleeves
@@ -109,8 +112,16 @@ def build_book(
     asof: str,
     generated_at: str,
     proxy: Optional[Dict[str, Any]] = None,
+    track: Optional[Dict[str, Any]] = None,
+    review: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    prepared = [prepare_sleeve(code, sleeves[code], asof) for code in SLEEVE_ORDER]
+    by_code = (track or {}).get("by_code") or {}
+    prepared = [
+        prepare_sleeve(code, sleeves[code], asof, (by_code.get(code) or {}).get(str(TRACK_H)))
+        for code in SLEEVE_ORDER
+    ]
+    review_weight, review_note = _review_weight(track, review)
+    review_rows = (review or {}).get("sleeves") or {}
     returns, stats = _risk_inputs(sleeves)
     corr = stats["corr"] if stats else CORR
     trailing = stats["vol"] if stats else {}
@@ -162,8 +173,18 @@ def build_book(
                     "최근 %d개월 주식 4종과 상관이 %+.2f로 %+.2f 이상이라 헤지 역할을 못 합니다. 비중을 0으로 둡니다."
                     % (stats["n"], hedge_corr, HEDGE_CORR_ZERO)
                 )
+        rv = review_rows.get(code) or {}
+        review_mult = num(rv.get("multiplier"))
+        review_eff = 1.0 + review_weight * ((review_mult if review_mult is not None else 1.0) - 1.0)
+        if row["stale"] or (code == HEDGE_SLEEVE and not base_info["hedge_on"]):
+            pass
         else:
-            multiplier = max(0.0, min(TILT_MAX, tilt["multiplier"] * carry))
+            multiplier = max(0.0, min(TILT_MAX, tilt["multiplier"] * carry * review_eff))
+            if review_mult is not None and abs(review_eff - 1.0) >= 0.005:
+                notes.append(
+                    "종합 판단(%s) 배수 %.2f를 %.0f%%만 반영해 %.2f를 곱합니다: %s"
+                    % (rv.get("stance") or "—", review_mult, review_weight * 100, review_eff, rv.get("why") or "")
+                )
             scale = base_info.get("hedge_scale", 1.0)
             if code == HEDGE_SLEEVE and scale < 1.0:
                 notes.append(
@@ -226,6 +247,19 @@ def build_book(
                 "tilt": tilt["multiplier"],
                 "carry": carry,
                 "multiplier": multiplier,
+                "review_mult": review_mult,
+                "review_eff": review_eff,
+                "review": {
+                    k: rv.get(k)
+                    for k in ("stance", "site_view", "our_view", "record", "issues", "evidence", "confidence", "why")
+                }
+                if rv
+                else None,
+                "track_live": by_code.get(code),
+                "live_n": sd.get("live_n"),
+                "live_hit": sd.get("live_hit"),
+                "live_cover80": sd.get("live_cover80"),
+                "bt": (sleeves[code].get("backtest") or {}).get("by_horizon"),
             }
         )
 
@@ -283,6 +317,8 @@ def build_book(
         "sleeves": cards,
         "rules": RULES,
         "factsheet": factsheet,
+        "track": track,
+        "review": _review_public(review, review_weight, review_note),
         "risk": {
             "method": "과거 36개월 롱온리 위험균등 → 전망·펀딩 가감 → 한도",
             "sample_start": returns["ends"][-stats["n"]] if stats else None,
@@ -304,6 +340,32 @@ def build_book(
             "risk_contrib": risk_contributions(mix, vols, corr),
         },
     }
+
+
+def _review_weight(
+    track: Optional[Dict[str, Any]], review: Optional[Dict[str, Any]]
+) -> Tuple[float, str]:
+    """종합 판단 반영 강도. 판단 자체의 실전 기록(1개월 순위 IC)이 쌓이면 그 성적으로 조정한다."""
+    if not review:
+        return 0.0, "오늘 종합 판단이 없어 반영하지 않았습니다."
+    own = ((track or {}).get("review") or {}).get(str(TRACK_H)) or {}
+    n = int(own.get("n_dates") or 0)
+    ic = num(own.get("ic"))
+    if n >= REVIEW_FULL_N and ic is not None:
+        if ic <= 0:
+            return 0.0, "종합 판단의 1개월 실전 순위 IC가 %+.2f(%d일)라 반영하지 않습니다." % (ic, n)
+        return min(1.0, REVIEW_WEIGHT + ic), "종합 판단의 1개월 실전 순위 IC %+.2f(%d일)로 반영 강도를 정했습니다." % (ic, n)
+    return REVIEW_WEIGHT, "종합 판단 자체의 실전 기록이 %d일뿐이라(%d일 필요) 배수의 절반만 반영합니다." % (n, REVIEW_FULL_N)
+
+
+def _review_public(
+    review: Optional[Dict[str, Any]], weight: float, note: str
+) -> Dict[str, Any]:
+    out: Dict[str, Any] = {"present": bool(review), "weight": weight, "weight_note": note}
+    if review:
+        for key in ("date", "headline", "summary", "track_verdict", "cross_checks", "portfolio_risks", "watch"):
+            out[key] = review.get(key)
+    return out
 
 
 def _proxy_check(
@@ -355,7 +417,8 @@ RULES = [
     "거래 대상은 바이낸스 선물 DRAM·ARTY·XBI·XLE·TMF 다섯 상품뿐입니다. 가격이 내릴 것을 가정한 숏 주문은 하지 않습니다. XLE는 2026-12-01에 추가했습니다.",
     "기본 비중은 최근 3년 월간 수익의 흔들림과 ‘같이 움직이는 정도’를 보고, 위험이 비슷해지도록 나눕니다. 매일 다시 계산합니다.",
     "TMF는 주식이 빠질 때 오르는 보험 상품입니다. 최근 3년 주식과 반대로 움직일수록(상관 −0.2 이하) 보험 비중을 키우고, 같이 움직이면(상관 +0.1 이상) 담지 않습니다. 그 사이는 비례합니다.",
-    "각 분석 사이트의 전망은 비중을 0.4~1.6배 사이에서만 늘리거나 줄입니다. 과거 예측이 잘 맞지 않으면(예측력 점수 ≤ 0) 조정을 절반으로 줄입니다.",
+    "각 분석 사이트의 전망은 비중을 0.4~1.6배 사이에서만 늘리거나 줄입니다. 얼마나 반영할지는 기록 검증으로 정합니다: 과거 재현(백테스트) 예측력이 0 이하면 조정을 절반으로, 실전 기록(사이트가 실제로 낸 전망을 1주~1년 뒤 채점)이 쌓이기 전(1개월 겹치지 않는 표본 20개 미만)에는 반영 비율을 한 번 더 절반으로 줄입니다. 실전 80% 구간 적중이 55% 미만·97% 초과면 절반, 실전 방향 적중이 45% 미만이면 0입니다.",
+    "매일 18:30 별도의 독립 종합 판단이 다섯 사이트 분석을 비판적으로 검토합니다(기록 검증, 내적 일관성, 핵심 주장 사실 확인, 사이트 간 충돌). 판단은 상품별 배수(0.6~1.3)만 내고 비중을 직접 정하지 않습니다. 판단 자체의 실전 기록이 12일 쌓이기 전에는 배수의 절반만, 그 뒤에는 순위 IC가 0 이하면 반영하지 않습니다.",
     "선물을 들고 내는 보유비용(펀딩)이 크면 비중을 줄입니다(조정 배수 0~1.2). 전망 조정과 비용 조정을 합쳐 1.6배를 넘기지 않습니다. (가정 수익÷위험 %.1f 기준)"
     % PRIOR_SHARPE,
     "조정이 끝난 목표 비중을 그대로 주문합니다. 총노출·종목·연 흔들림 축소 한도는 해제되어 있습니다(2026-12-01~). 이전 운용 기록·손익 곡선은 이어서 표시합니다.",
