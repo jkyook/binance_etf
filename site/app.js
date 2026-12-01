@@ -940,19 +940,27 @@
       if (row.weight != null) sumWeight += Number(row.weight) || 0;
       if (row.upnl != null) { sumUpnl += Number(row.upnl) || 0; hasUpnl = true; }
     });
-    fillTable("posTbl", ["상품", "투자액", "비중", "손익"], held.map(function (row) {
+    var investedW = p.gross_pct != null ? Number(p.gross_pct) : sumWeight;
+    var cashW = Math.max(0, 1 - investedW);
+    var investedAmt = p.gross_usdt != null ? Number(p.gross_usdt) : sumNotional;
+    var cashAmt = book.base != null
+      ? Math.max(0, Number(book.base) - investedAmt)
+      : (investedW > 0 ? investedAmt * cashW / investedW : 0);
+    var rows = held.map(function (row) {
       return [
         row.code,
         row.notional == null ? "—" : usd(row.notional, 2) + " USDT",
         pct(row.weight, 1, false),
         row.upnl == null ? pctFine(row.contrib) : (usd(row.upnl, 2, true) + " USDT")
       ];
-    }), held.length ? [
+    });
+    rows.push(["현금", usd(cashAmt, 2) + " USDT", pct(cashW, 1, false), "—"]);
+    fillTable("posTbl", ["상품", "투자액", "비중", "손익"], rows, [
       "합계",
-      usd(p.gross_usdt != null ? p.gross_usdt : sumNotional, 2) + " USDT",
-      pct(p.gross_pct != null ? p.gross_pct : sumWeight, 1, false),
+      usd(investedAmt + cashAmt, 2) + " USDT",
+      pct(1, 0, false),
       hasUpnl ? (usd(sumUpnl, 2, true) + " USDT") : "—"
-    ] : null);
+    ]);
     fillTable("fillTbl", ["시각", "상품", "매수/매도", "금액", "수수료"], (book.fills || []).map(function (row) {
       return [
         row.time, row.code, row.side === "BUY" ? "매수" : "매도",
