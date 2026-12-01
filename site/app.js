@@ -63,13 +63,18 @@
     if (!host) return;
     host.innerHTML = "";
     items.forEach(function (item) {
-      var row = el("span", "lg");
+      var row = el("span", "lg" + (item.bold ? " emph" : ""));
       var sw = el("i", "swatch");
       sw.style.background = item.color;
       row.appendChild(sw);
       row.appendChild(document.createTextNode(item.name));
       host.appendChild(row);
     });
+  }
+
+  function cell(value, opts) {
+    if (opts == null) return value;
+    return { text: value, cls: opts.cls || "", bold: !!opts.bold };
   }
 
   var tip = document.getElementById("tip");
@@ -903,7 +908,7 @@
     ctx.textAlign = "right";
     ctx.fillText(hist[hist.length - 1].t, view.w - padR, view.h - 6);
     ctx.textAlign = "left";
-    legend("bookLegend", [{ name: "dream-etf", color: values[values.length - 1] >= zero ? colors.up : cssVar("--down", "#d64545") }].concat(
+    legend("bookLegend", [{ name: "DREAM-ETF", color: values[values.length - 1] >= zero ? colors.up : cssVar("--down", "#d64545"), bold: true }].concat(
       peerSeries.map(function (series) { return { name: series.code, color: series.color }; })
     ));
     canvas.__hit = {
@@ -912,14 +917,14 @@
         var when = (i === 0 ? "운용개시 · " : "") + hist[i].t;
         var lines = [when];
         if (useMoney) {
-          lines.push("dream-etf  " + usd(values[i], 2) + " USDT (" + pctFine(hist[i].ret) + ")");
+          lines.push("DREAM-ETF  " + usd(values[i], 2) + " USDT (" + pctFine(hist[i].ret) + ")");
           peerSeries.forEach(function (series) {
             var v = series.values[i];
             if (!isFinite(v)) return;
             lines.push(series.code + "  " + usd(v, 2) + " USDT");
           });
         } else {
-          lines.push("dream-etf  " + pctFine(values[i]));
+          lines.push("DREAM-ETF  " + pctFine(values[i]));
           peerSeries.forEach(function (series) {
             var v = series.values[i];
             if (isFinite(v)) lines.push(series.code + "  " + pctFine(v));
@@ -1025,11 +1030,11 @@
     var liveRet = book.pnl.ret_base;
     var liveNet = book.pnl.net_usdt;
     var rows = [[
-      "dream-etf",
-      "실계좌",
-      pctFine(liveRet),
-      liveNet == null ? "—" : usd(liveNet, 2, true) + " USDT",
-      "—"
+      cell("DREAM-ETF", { bold: true, cls: "name-emph" }),
+      cell("실계좌", { bold: true }),
+      cell(pctFine(liveRet), { bold: true }),
+      cell(liveNet == null ? "—" : usd(liveNet, 2, true) + " USDT", { bold: true }),
+      cell("—", { bold: true })
     ]].concat(peers.map(function (peer) {
       var gap = (peer.ret == null || liveRet == null) ? null : (liveRet - peer.ret);
       return [
@@ -1040,7 +1045,7 @@
         gap == null ? "—" : pctFine(gap)
       ];
     }));
-    fillTable("peerTbl", ["코드", "상품", "누적 수익", "손익(같은 기준)", "dream 대비"], rows);
+    fillTable("peerTbl", ["코드", "상품", "누적 수익", "손익(같은 기준)", "DREAM 대비"], rows, null, "peer-row");
     if (note) {
       note.textContent = peers.length
         ? "운용개시(" + (book.start || "—") + ") 종가를 같은 기준금액으로 맞춰 비교합니다. " +
@@ -1138,7 +1143,7 @@
     }));
   }
 
-  function fillTable(id, headers, rows, footer) {
+  function fillTable(id, headers, rows, footer, emphFirstCls) {
     var table = document.getElementById(id);
     if (!table) return;
     table.innerHTML = "";
@@ -1148,9 +1153,22 @@
     head.appendChild(hr);
     table.appendChild(head);
     var body = el("tbody");
-    rows.forEach(function (row) {
-      var tr = el("tr");
-      row.forEach(function (value) { tr.appendChild(el("td", null, value)); });
+    rows.forEach(function (row, rowIndex) {
+      var tr = el("tr", rowIndex === 0 && emphFirstCls ? emphFirstCls : null);
+      row.forEach(function (value) {
+        if (value && typeof value === "object" && !Array.isArray(value)) {
+          var td = el("td", value.cls || null);
+          if (value.bold) {
+            var strong = el("strong", null, value.text);
+            td.appendChild(strong);
+          } else {
+            td.textContent = value.text == null ? "" : String(value.text);
+          }
+          tr.appendChild(td);
+        } else {
+          tr.appendChild(el("td", null, value));
+        }
+      });
       body.appendChild(tr);
     });
     table.appendChild(body);
