@@ -25,45 +25,20 @@
     <a href="https://dream-arty.vercel.app/" target="_blank" rel="noopener"><i style="background:#2fcf91"></i><b>ARTY</b><span>AI·테크</span></a>
     <a href="https://dream-xbi.vercel.app/" target="_blank" rel="noopener"><i style="background:#f0b13a"></i><b>XBI</b><span>바이오</span></a>
     <a href="https://dream-tmf.vercel.app/" target="_blank" rel="noopener"><i style="background:#ff6b6b"></i><b>TMF</b><span>장기채 3배</span></a>
+    <a class="cand" href="https://dream-xle.vercel.app/" target="_blank" rel="noopener" title="분산 후보 — 아직 포트폴리오에 넣지 않았습니다"><i style="background:#9aa3b5"></i><b>XLE</b><span>에너지 · 편입 검토</span></a>
   </nav>
-  <section class="intro">
-    <div class="eyebrow">DRAM · ARTY · XBI · TMF → 바이낸스 USD-M</div>
-    <h1 id="headline">데이터 불러오는 중…</h1>
-    <p class="lead" id="summary"></p>
-    <p class="note" id="stanceNote"></p>
-  </section>
 
-  <section class="compare">
-    <article class="card book">
-      <div class="card-head">
-        <h2>구성</h2>
-        <span class="pill" id="mixGrade"></span>
-      </div>
-      <p class="note">네 상품만으로 나눈 100%입니다. 현금이 없습니다.</p>
-      <div class="alloc">
-        <div class="donut" id="donutMix" role="img" aria-label="구성 비중"></div>
-        <div class="legend-list" id="legendMix"></div>
-      </div>
-      <div class="pair">
-        <div><div class="k">기대수익 (예측력 반영·펀딩 뺀)</div><div class="v" id="mixRet">—</div><div class="s" id="mixRetSub"></div></div>
-        <div><div class="k">예상 변동성</div><div class="v" id="mixVol">—</div><div class="s" id="mixVolSub"></div></div>
-      </div>
-    </article>
-    <article class="card book">
-      <div class="card-head">
-        <h2>주문 장부</h2>
-        <span class="pill on" id="orderGrade"></span>
-      </div>
-      <p class="note">구성을 연 변동성 10%에 맞게 줄인 실제 주문입니다. 나머지는 현금입니다.</p>
-      <div class="alloc">
-        <div class="donut" id="donutOrder" role="img" aria-label="주문 장부 비중"></div>
-        <div class="legend-list" id="legendOrder"></div>
-      </div>
-      <div class="pair">
-        <div><div class="k">기대수익 (예측력 반영·펀딩 뺀)</div><div class="v" id="orderRet">—</div><div class="s" id="orderRetSub"></div></div>
-        <div><div class="k">예상 변동성</div><div class="v" id="orderVol">—</div><div class="s" id="orderVolSub"></div></div>
-      </div>
-    </article>
+  <section class="intro">
+    <div class="eyebrow">DRAM · ARTY · XBI · TMF → 바이낸스 USD-M 무기한 · 실계좌 자동 운용</div>
+    <h1>클로드가 매일 분석하고, 정해진 규칙이 자동으로 주문하는 ETF 선물 포트폴리오</h1>
+    <p class="lead">사람이 종목을 고르지 않습니다. 매일 아침 클로드가 네 ETF의 업황을 웹에서 조사해 각 분석 사이트를 갱신하고, 저녁에는 그 전망과 시장 위험을 미리 정한 규칙에 넣어 비중을 계산한 뒤 바이낸스에 주문합니다. 손익은 매시간 이 페이지에 공개됩니다.</p>
+    <ol class="flow">
+      <li><b>06:00–07:30</b><span>클로드 분석</span><em>상품별 사이트가 업황·전망을 웹검색으로 갱신</em></li>
+      <li><b>19:30</b><span>비중 계산</span><em>36개월 위험균등 + 전망·펀딩 가감 + 변동성 10% 한도</em></li>
+      <li><b>19:30</b><span>자동 주문</span><em>목표와 보유 차이만 바이낸스 주문, 호가·괴리 점검</em></li>
+      <li><b>매시 05분</b><span>성과 공개</span><em>잔고·체결·손익을 읽기 전용으로 집계</em></li>
+    </ol>
+    <p class="note" id="stanceNote"></p>
   </section>
 
   <section class="card">
@@ -106,6 +81,45 @@
     </div>
   </section>
 
+  <section class="section-head">
+    <h2>포트폴리오 구성</h2>
+    <p class="lead" id="headline">데이터 불러오는 중…</p>
+    <p class="note" id="summary"></p>
+  </section>
+
+  <section class="compare">
+    <article class="card book">
+      <div class="card-head">
+        <h2>구성</h2>
+        <span class="pill" id="mixGrade"></span>
+      </div>
+      <p class="note">네 상품만으로 나눈 100%입니다. 현금이 없습니다.</p>
+      <div class="alloc">
+        <div class="donut" id="donutMix" role="img" aria-label="구성 비중"></div>
+        <div class="legend-list" id="legendMix"></div>
+      </div>
+      <div class="pair">
+        <div><div class="k">기대수익 (예측력 반영·펀딩 뺀)</div><div class="v" id="mixRet">—</div><div class="s" id="mixRetSub"></div></div>
+        <div><div class="k">예상 변동성</div><div class="v" id="mixVol">—</div><div class="s" id="mixVolSub"></div></div>
+      </div>
+    </article>
+    <article class="card book">
+      <div class="card-head">
+        <h2>주문 장부</h2>
+        <span class="pill on" id="orderGrade"></span>
+      </div>
+      <p class="note">구성을 연 변동성 10%에 맞게 줄인 실제 주문입니다. 나머지는 현금입니다.</p>
+      <div class="alloc">
+        <div class="donut" id="donutOrder" role="img" aria-label="주문 장부 비중"></div>
+        <div class="legend-list" id="legendOrder"></div>
+      </div>
+      <div class="pair">
+        <div><div class="k">기대수익 (예측력 반영·펀딩 뺀)</div><div class="v" id="orderRet">—</div><div class="s" id="orderRetSub"></div></div>
+        <div><div class="k">예상 변동성</div><div class="v" id="orderVol">—</div><div class="s" id="orderVolSub"></div></div>
+      </div>
+    </article>
+  </section>
+
   <section class="card">
     <div class="card-head">
       <h2>비중이 정해지는 과정</h2>
@@ -128,6 +142,39 @@
     <div id="allocDetail" class="detail" hidden>
       <div class="table-wrap"><table class="tbl" id="riskTbl"></table></div>
     </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>비중을 가른 수익 · 변동성 · 상관</h2>
+      <div class="head-actions">
+        <span class="muted" id="riskNote"></span>
+        <button type="button" class="btn-ghost" data-detail="corrDetail" aria-expanded="false">세부내역</button>
+      </div>
+    </div>
+    <div class="chart-grid3">
+      <div>
+        <h3>최근 36개월 수익</h3>
+        <div class="chart-box mid"><canvas id="retBars"></canvas></div>
+      </div>
+      <div>
+        <h3>사용 변동성</h3>
+        <div class="chart-box mid"><canvas id="sleeveVol"></canvas></div>
+      </div>
+      <div>
+        <h3>상관</h3>
+        <div id="heat" class="heat small"></div>
+      </div>
+    </div>
+    <p class="note">수익이 클수록, 변동성이 작을수록 좋습니다. 상관은 주황이 진할수록 같이 움직이고(분산 효과 작음), 파랑은 반대로 움직입니다(분산 효과 큼). 칸에 마우스를 올리면 값이 나옵니다.</p>
+    <div id="corrDetail" class="detail" hidden>
+      <div class="table-wrap"><table class="tbl" id="corrTbl"></table></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="card-head" style="margin-bottom:10px"><h2>슬리브별 검토</h2></div>
+    <div class="cards" id="cards"></div>
   </section>
 
   <section class="card">
@@ -176,39 +223,6 @@
       <h3>위험 지표</h3>
       <div class="table-wrap"><table class="tbl" id="factRisk"></table></div>
     </div>
-  </section>
-
-  <section class="card">
-    <div class="card-head">
-      <h2>비중을 가른 수익 · 변동성 · 상관</h2>
-      <div class="head-actions">
-        <span class="muted" id="riskNote"></span>
-        <button type="button" class="btn-ghost" data-detail="corrDetail" aria-expanded="false">세부내역</button>
-      </div>
-    </div>
-    <div class="chart-grid3">
-      <div>
-        <h3>최근 36개월 수익</h3>
-        <div class="chart-box mid"><canvas id="retBars"></canvas></div>
-      </div>
-      <div>
-        <h3>사용 변동성</h3>
-        <div class="chart-box mid"><canvas id="sleeveVol"></canvas></div>
-      </div>
-      <div>
-        <h3>상관</h3>
-        <div id="heat" class="heat small"></div>
-      </div>
-    </div>
-    <p class="note">수익이 클수록, 변동성이 작을수록 좋습니다. 상관은 주황이 진할수록 같이 움직이고(분산 효과 작음), 파랑은 반대로 움직입니다(분산 효과 큼). 칸에 마우스를 올리면 값이 나옵니다.</p>
-    <div id="corrDetail" class="detail" hidden>
-      <div class="table-wrap"><table class="tbl" id="corrTbl"></table></div>
-    </div>
-  </section>
-
-  <section>
-    <div class="card-head" style="margin-bottom:10px"><h2>슬리브별 검토</h2></div>
-    <div class="cards" id="cards"></div>
   </section>
 
   <section class="card">
