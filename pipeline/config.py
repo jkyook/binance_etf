@@ -59,6 +59,12 @@ REVIEW_WEIGHT = 0.50
 REVIEW_FULL_N = 12
 # 사이트 전망 실전 채점(pipeline/track.py) 기준 기간(거래일). 1개월.
 TRACK_H = 21
+# 기대수익의 사전값(장기 평균). 예측력(skill)이 0이면 전망 대신 이 값을 기대로 둔다: mu = prior + skill × (전망 − prior).
+# 바스켓은 지금 구성종목으로 과거를 재현해 살아남은 종목 편향이 있으므로 장기 연복리의 절반만 쓰고 0~15%로 자른다.
+PRIOR_HAIRCUT = 0.50
+PRIOR_MIN = 0.0
+PRIOR_MAX = 0.15
+PRIOR_MIN_MONTHS = 120
 STALE_DAYS = 3
 
 # 펀딩. 위험균등은 상품들의 샤프가 같다고 보는 배분이라, 펀딩을 그 가정 샤프에서 뺀다.

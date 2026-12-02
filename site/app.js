@@ -664,7 +664,7 @@
         ["전망 기대수익(연)", pct(book.expected_raw, 1)],
         ["보유비용·펀딩(연)", pct(-(book.funding || 0), 2)],
         ["보유비용 뺀 기대 수익", pct(book.net_raw, 1)],
-        ["예측력으로 깎은 기대", pct(book.net_shrunk, 2)],
+        ["장기 평균 쪽으로 깎은 기대(비용 뺌)", pct(book.net_shrunk, 2)],
         ["예상 가격 흔들림(연)", pct(book.ex_ante_vol, 1, false)],
         ["투자위험등급", (book.grade || "—") + " " + (book.grade_name || "")],
         ["검증 연수익", pct(hist.cagr, 1)],
@@ -1545,10 +1545,10 @@
     [["mix", mixBook], ["order", orderBook]].forEach(function (pair) {
       var book = pair[1];
       var hist = book.hist || {};
-      // 크게 보여 줄 값은 예측력으로 깎은 기대수익. 전망을 그대로 믿은 값은 참고로만.
+      // 크게 보여 줄 값은 장기 평균 쪽으로 깎은 기대수익(예측력만큼만 전망 반영). 전망을 그대로 믿은 값은 참고로만.
       document.getElementById(pair[0] + "Ret").textContent = pct(book.net_shrunk, 1);
       document.getElementById(pair[0] + "RetSub").textContent =
-        "비용 반영 · 과거 " + pct(hist.cagr, 1);
+        "펀딩 " + pct(-(book.funding || 0), 1) + " 반영 · 과거 " + pct(hist.cagr, 1);
       document.getElementById(pair[0] + "Vol").textContent = pct(book.ex_ante_vol, 1, false);
       document.getElementById(pair[0] + "VolSub").textContent =
         "과거 " + pct(hist.vol, 1, false);
@@ -1640,6 +1640,7 @@
         ["보유비용(연)", pct(card.funding_ann, 1)],
         ["비용 뺀 전망", pct(card.net_raw, 1)],
         ["전망 신뢰도", pct(card.skill, 0, false)],
+        ["장기 평균 기대", pct(card.prior, 1)],
         ["깎은 기대", pct(card.mu, 2)],
         ["가격 흔들림", pct(card.vol, 0, false)],
         ["위험 나눔", pct(card.base_weight, 0)],

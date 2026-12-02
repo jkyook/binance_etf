@@ -27,6 +27,10 @@ from pipeline.config import (
     LOOKBACK_MONTHS,
     MAX_WEIGHT,
     PAGES,
+    PRIOR_HAIRCUT,
+    PRIOR_MAX,
+    PRIOR_MIN,
+    PRIOR_MIN_MONTHS,
     PRIOR_SHARPE,
     REBALANCE_BAND,
     SLEEVE_ORDER,
@@ -45,6 +49,7 @@ from pipeline.ledger import apply_mark, new_ledger
 from pipeline.risk import (
     base_allocation,
     equal_risk_weights,
+    long_run_return,
     monthly_returns,
     port_vol,
     risk_contributions,
@@ -106,6 +111,28 @@ def _risk_inputs(
     return returns, window_stats(returns["simple"], len(returns["ends"]))
 
 
+def _prior(sleeve: Dict[str, Any]) -> Dict[str, Any]:
+    """기대수익 사전값: 바스켓 장기 연복리 × PRIOR_HAIRCUT, PRIOR_MIN~MAX. 이력이 짧으면 0."""
+    info = long_run_return(sleeve)
+    if not info or info["months"] < PRIOR_MIN_MONTHS:
+        return {
+            "prior": 0.0,
+            "note": "바스켓 이력이 %d개월 미만이라 장기 평균 기대를 0으로 둡니다." % PRIOR_MIN_MONTHS,
+        }
+    prior = max(PRIOR_MIN, min(PRIOR_MAX, info["cagr"] * PRIOR_HAIRCUT))
+    return {
+        "prior": prior,
+        "cagr": info["cagr"],
+        "months": info["months"],
+        "note": (
+            "장기 평균 기대 연 %.1f%%: 바스켓 %s~%s 연복리 %.1f%%의 %.0f%%(생존 편향 감안, %.0f~%.0f%%로 제한). "
+            "전망은 예측력만큼만 이 값에서 벗어납니다."
+            % (prior * 100, info["start"], info["end"], info["cagr"] * 100,
+               PRIOR_HAIRCUT * 100, PRIOR_MIN * 100, PRIOR_MAX * 100)
+        ),
+    }
+
+
 def build_book(
     sleeves: Dict[str, Dict[str, Any]],
     marks: Dict[str, Dict[str, Any]],
@@ -144,7 +171,10 @@ def build_book(
         funding[code] = fund
         skill = row["skill_detail"]["skill"]
         notes = list(row["skill_detail"]["notes"])
-        mu = row["mu_raw"] * skill
+        prior_info = _prior(sleeves[code])
+        prior = prior_info["prior"]
+        mu = prior + skill * (row["mu_raw"] - prior)
+        notes.append(prior_info["note"])
         dd = row.get("prob_dd50_6")
         if mu > 0 and dd is not None and dd >= 0.08:
             mu *= 0.5
@@ -230,6 +260,9 @@ def build_book(
                 "prob_dd50_6": row["prob_dd50_6"],
                 "mu_raw": row["mu_raw"],
                 "mu": mu,
+                "prior": prior,
+                "prior_cagr": prior_info.get("cagr"),
+                "prior_months": prior_info.get("months"),
                 "net_raw": row["mu_raw"] - fund,
                 "vol": vols[code],
                 "forward_vol": row["forward_vol"],
@@ -425,6 +458,7 @@ RULES = [
     "목표와 지금 보유의 차이가 아주 작으면(지갑의 1%p 또는 최소 주문 금액 미만) 거래하지 않습니다. 목표가 0이면 항상 닫습니다.",
     "호가 간격이 너무 넓거나(30bp 초과), 선물 가격과 ETF 가격 차이가 5%를 넘거나, 주문이 하루 거래대금의 5%를 넘으면 그 주문은 건너뜁니다.",
     "위 규칙은 1999년부터 매달 ‘그때까지 알 수 있던 자료만’으로 다시 돌려 검증합니다. 구성종목으로 만든 가상지수는 살아남은 종목만 담아 과거가 좋게 보일 수 있어, 같은 규칙을 실제 시장 지수에도 함께 보여 줍니다. 사이트 전망으로 비중을 조정한 효과는 과거 기록이 없어 검증에서 빠집니다.",
+    "화면의 기대수익은 상품별 장기 평균(바스켓 장기 연복리의 절반, 0~15%)을 기본으로 두고, 사이트 전망은 예측력 점수만큼만 그 값에서 벗어나게 합니다. 여기서 펀딩을 뺀 값이 ‘비용 반영 기대’입니다. 이 값은 표시용이며 비중 계산에는 쓰지 않습니다.",
     "전망 숫자만 따라간 단순 비중은 비교용으로만 보여 주고, 실제 주문에는 쓰지 않습니다.",
 ]
 

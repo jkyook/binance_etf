@@ -37,6 +37,17 @@ def month_levels(sleeve: Dict[str, Any]) -> Dict[str, float]:
     return levels
 
 
+def long_run_return(sleeve: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """바스켓 전체 이력의 연복리 수익. 이력이 짧으면 None."""
+    levels = month_levels(sleeve)
+    months = sorted(levels)
+    n = len(months) - 1
+    if n < 1:
+        return None
+    cagr = (levels[months[-1]] / levels[months[0]]) ** (12.0 / n) - 1.0
+    return {"cagr": cagr, "months": n, "start": months[0], "end": months[-1]}
+
+
 def monthly_returns(
     sleeves: Dict[str, Dict[str, Any]], start: str = HISTORY_START
 ) -> Optional[Dict[str, Any]]:
