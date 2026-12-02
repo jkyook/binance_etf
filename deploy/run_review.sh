@@ -1,6 +1,6 @@
 #!/bin/bash
-# 매일 18:30: 독립 종합 판단(클로드). 바이낸스 키를 읽지 않고 주문하지 않는다.
-# 결과 data/review/<날짜>.json 은 19:30 장부(run_daily_local.sh)가 읽어 반영하고 커밋한다.
+# 매일 15:00: 독립 종합 판단(클로드). 바이낸스 키를 읽지 않고 주문하지 않는다.
+# 결과 data/review/<날짜>.json 은 16:00 장부(run_daily_local.sh)가 읽어 반영하고 커밋한다.
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -40,7 +40,7 @@ if python3 -m pipeline.review check "$DAY"; then
   exit 0
 fi
 
-# 사용 한도에 막혔고 19:20 전에 풀리면 한 번 더. 아니면 오늘은 판단 없이(배수 1) 장부가 돈다.
+# 사용 한도에 막혔고 15:50 전에 풀리면 한 번 더. 아니면 오늘은 판단 없이(배수 1) 장부가 돈다.
 if grep -qiE "hit your .*limit|usage limit|limit reached|resets [0-9]" "$OUT"; then
   WAIT="$(python3 - "$OUT" <<'PYEOF'
 import datetime as dt, re, sys
@@ -51,7 +51,7 @@ if not m:
     print(-1); sys.exit()
 hour = int(m.group(1)) % 12 + (12 if m.group(3).lower() == "pm" else 0)
 at = now.replace(hour=hour, minute=int(m.group(2) or 0), second=0, microsecond=0) + dt.timedelta(minutes=2)
-deadline = now.replace(hour=19, minute=20, second=0, microsecond=0)
+deadline = now.replace(hour=15, minute=50, second=0, microsecond=0)
 print(int((at - now).total_seconds()) if now < at <= deadline else -1)
 PYEOF
 )"

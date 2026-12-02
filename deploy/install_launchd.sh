@@ -1,8 +1,8 @@
 #!/bin/bash
 # 로그인 중인 사용자 세션에 두 작업을 등록한다. 맥이 그 시각에 깨어 있어야 한다.
-#   com.jkyook.dream-etf         매일 19:30 분석·주문·기록·배포
+#   com.jkyook.dream-etf         매일 16:00 분석·주문·기록·배포
 #   com.jkyook.dream-etf-report  매시 05분 실계좌 손익만 갱신·배포(주문 없음)
-#   com.jkyook.dream-etf-review  매일 18:30 독립 종합 판단(클로드, 키 없음)
+#   com.jkyook.dream-etf-review  매일 15:00 독립 종합 판단(클로드, 키 없음)
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DOMAIN="gui/$(id -u)"
@@ -17,4 +17,4 @@ for LABEL in com.jkyook.dream-etf com.jkyook.dream-etf-report com.jkyook.dream-e
   launchctl enable "${DOMAIN}/${LABEL}"
   echo "registered ${DEST}"
 done
-echo "review 18:30, daily 19:30, report every hour at :05, logs ${HOME}/Library/Logs/dream-etf/"
+echo "review 15:00, daily 16:00, report every hour at :05, logs ${HOME}/Library/Logs/dream-etf/"

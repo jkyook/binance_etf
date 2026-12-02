@@ -1,9 +1,9 @@
-"""독립 종합 판단(클로드). 주문 단계와 분리된 별도 예약(18:30)에서만 돈다. 바이낸스 키는 쓰지 않는다.
+"""독립 종합 판단(클로드). 주문 단계와 분리된 별도 예약(15:00)에서만 돈다. 바이낸스 키는 쓰지 않는다.
 
     python -m pipeline.review prepare   # data/review/input_<날짜>.json (클로드가 읽을 요약)
     python -m pipeline.review check     # data/review/<날짜>.json 형식 검사·배수 범위 강제
 
-19:30 장부(run_daily)는 같은 날 판단 파일만 읽어 배수를 반영한다. 없으면 1배(반영 없음).
+16:00 장부(run_daily)는 같은 날 판단 파일만 읽어 배수를 반영한다. 없으면 1배(반영 없음).
 """
 from __future__ import annotations
 

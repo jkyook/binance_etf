@@ -16,6 +16,4 @@ trap 'rmdir "$LOCK"' EXIT
 
 echo "report $(date '+%Y-%m-%d %H:%M:%S %Z')"
 python3 -m engine.live_report || exit 1
-if command -v vercel >/dev/null 2>&1; then
-  (cd site && vercel deploy --prod --yes >/dev/null) || true
-fi
+bash deploy/vercel_deploy.sh site || true

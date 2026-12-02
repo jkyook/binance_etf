@@ -2,8 +2,8 @@ name: daily dream-etf review
 
 on:
   schedule:
-    # 19:30 KST. dream 사이트 당일 갱신 이후.
-    - cron: "30 10 * * *"
+    # 16:00 KST. dream 사이트 당일 갱신·15:00 종합 판단 이후.
+    - cron: "0 7 * * *"
   workflow_dispatch:
 
 permissions:

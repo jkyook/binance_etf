@@ -1337,7 +1337,7 @@
     if (!stats) return;
     stats.innerHTML = "";
     if (!live || !live.rows) {
-      note.textContent = "실계좌 기록이 아직 없습니다. 매일 19:30 자동 실행 뒤에 목표와 실제 비중이 표시됩니다.";
+      note.textContent = "실계좌 기록이 아직 없습니다. 매일 16:00 자동 실행 뒤에 목표와 실제 비중이 표시됩니다.";
       asof.textContent = "";
       fillTable("liveTbl", ["상품"], []);
       return;

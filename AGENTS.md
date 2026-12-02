@@ -6,7 +6,7 @@ dream-dram / dream-arty / dream-xbi / dream-xle / dream-tmf 의 일일 전망으
 - 배분 규칙: `pipeline/` (config → signals / risk → book). 상수는 `pipeline/config.py` 한곳. 점예측을 그대로 사지 않는다.
 - 규칙을 바꾸면 `pipeline/backtest.py` 검증 수치(README 표)도 다시 확인한다.
 - 일일 갱신: `python pipeline/run_daily.py` → `data/` 와 `site/data/latest.json`
-- 주문: 매일 19:30 launchd → `pipeline/run_auto.py`. 키는 `../BFut/.env` 만. 클로드 예약과 GitHub Actions에는 키를 넣지 않는다.
+- 주문: 매일 16:00 launchd → `pipeline/run_auto.py`. 키는 `../BFut/.env` 만. 클로드 예약과 GitHub Actions에는 키를 넣지 않는다.
 - 수동 종이 주문: `python -m engine.rebalance`. 실주문은 `ETF_MODE=live`, `ETF_LIVE_CONFIRM=YES`, `--live`. 멈춤은 `HALT` 파일.
 - 공개 저장소: 주문번호·원시 API 응답은 `state/`(gitignore)에만. 사이트에는 운용 기준금액·투자명목·손익(USDT)·보유 수량까지 공개한다
   (`engine/live_report.public_view`, 원본은 `state/live_book_full.json`).

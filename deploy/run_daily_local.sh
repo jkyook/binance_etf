@@ -24,8 +24,6 @@ if ! git diff --cached --quiet; then
   git commit -m "data: daily dream-etf review" || true
   git push || true
 fi
-if command -v vercel >/dev/null 2>&1; then
-  (cd site && vercel deploy --prod --yes) || true
-fi
+bash deploy/vercel_deploy.sh site || true
 echo "end status=$status"
 exit "$status"
