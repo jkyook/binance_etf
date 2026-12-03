@@ -117,7 +117,7 @@ def chain_returns(history: List[Dict[str, Any]], bases: List[Dict[str, Any]]) ->
     idx, prev_net, prev_t = 1.0, 0.0, None
     for row in history:
         net = float(row["net"])
-        den = base_at(prev_t if prev_t is not None else str(row["t"]))
+        den = base_at(str(row["t"]))
         if den > 0:
             idx *= 1.0 + (net - prev_net) / den
         out.append(idx - 1.0)
@@ -281,10 +281,10 @@ def build(client: Binance, state: Dict[str, Any]) -> Dict[str, Any]:
     history = [row for row in state.get("history") or [] if row["t"] != point["t"]]
     history.append(point)
     state["history"] = history[-5000:]
-    # 수익률은 현재 운용 기준금액 한 기준: 누적 손익 ÷ 기준금액, 평가 잔고 = 기준금액 + 누적 손익(2026-12-03 사용자 지정).
-    # 규모를 바꾸면 과거 곡선도 새 기준으로 다시 나뉜다. 연결(시간가중) 수익률은 chain_returns 로 따로 남긴다.
-    chain = [float(row["net"]) / base if base else 0.0 for row in state["history"]]
-    twr = chain_returns(state["history"], state.get("bases") or [{"t": "", "base": base}])
+    # 수익률·손익은 "처음부터 지금 운용 규모(기준금액)로 운용했다면"(2026-12-03 사용자 지정):
+    # 구간마다 손익을 그때 기준금액으로 나눠 연결한 수익률(시간가중) × 현재 기준금액. 실제 USDT 손익은 net_actual 로 남긴다.
+    chain = chain_returns(state["history"], state.get("bases") or [{"t": "", "base": base}])
+    twr = chain
 
     fills = []
     for row in trades[-100:]:
@@ -320,9 +320,10 @@ def build(client: Binance, state: Dict[str, Any]) -> Dict[str, Any]:
             "unrealized": unrealized,
             "funding": funding,
             "fee": fee,
-            "net": net,
-            "value": base + net,
-            "ret_base": net / base if base else 0.0,
+            "net": base * chain[-1] if chain else net,
+            "net_actual": net,
+            "value": base * (1.0 + chain[-1]) if chain else base + net,
+            "ret_base": chain[-1] if chain else (net / base if base else 0.0),
             "ret_twr": twr[-1] if twr else None,
             "gross": gross,
             "gross_pct": gross / base if base else 0.0,
@@ -336,7 +337,7 @@ def build(client: Binance, state: Dict[str, Any]) -> Dict[str, Any]:
         # 비교(SPY·QQQ·AOR) 시작: 운용 규모를 마지막으로 바꾼 시점. 바꾼 적 없으면 운용 개시.
         "cmp_start": (state.get("bases") or [{}])[-1].get("t") if len(state.get("bases") or []) > 1 else _kst(start_ms),
         "history": [
-            {"t": row["t"], "value": base * (1.0 + ret), "net": row["net"], "ret": ret}
+            {"t": row["t"], "value": base * (1.0 + ret), "net": base * ret, "net_actual": row["net"], "ret": ret}
             for row, ret in zip(state["history"], chain)
         ],
     }
@@ -638,6 +639,7 @@ def public_view(report: Dict[str, Any]) -> Dict[str, Any]:
             "funding_usdt": money(pnl.get("funding")),
             "fee_usdt": money(pnl.get("fee")),
             "net_usdt": money(pnl.get("net")),
+            "net_actual_usdt": money(pnl.get("net_actual")),
             "value_usdt": money(pnl.get("value")),
             "gross_usdt": money(pnl.get("gross")),
             "gross_pct": pnl.get("gross_pct"),

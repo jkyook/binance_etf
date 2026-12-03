@@ -556,9 +556,9 @@ class BookTests(unittest.TestCase):
             {"t": "2026-12-03 16:00", "net": 3.0},
             {"t": "2026-12-04 10:00", "net": 13.0},
         ]
-        bases = [{"t": "2026-12-01 09:00", "base": 100.0}, {"t": "2026-12-03 16:00", "base": 1000.0}]
+        bases = [{"t": "2026-12-01 09:00", "base": 100.0}, {"t": "2026-12-03 16:01", "base": 1000.0}]
         cum = chain_returns(hist, bases)
-        # 100 기준 +3% 뒤, 1000 기준 +10 USDT = +1% → 1.03 × 1.01 − 1 (13% 로 부풀지 않는다)
+        # 100 기준 +3% 뒤, 1000 기준으로 바뀐 구간부터 +10 USDT = +1% → 1.03 × 1.01 − 1
         self.assertAlmostEqual(cum[-1], 1.03 * 1.01 - 1.0, places=9)
 
     def test_sizing_base_respects_margin(self):

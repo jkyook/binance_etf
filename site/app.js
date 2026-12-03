@@ -1184,8 +1184,10 @@
       return usd(usdt, digits == null ? 2 : digits, true) + " USDT";
     }
     [
-      ["수익률", pctFine(p.ret_base), "기준금액 대비", signCls(p.ret_base)],
-      ["손익", moneyLine(p.net_usdt, p.ret_base), "USDT", signCls(p.net_usdt != null ? p.net_usdt : p.ret_base)],
+      ["수익률", pctFine(p.ret_base), "처음부터 " + usd(book.base, 0) + " USDT 운용 가정", signCls(p.ret_base)],
+      ["손익", moneyLine(p.net_usdt, p.ret_base),
+        p.net_actual_usdt != null ? "실제 계좌 " + usd(p.net_actual_usdt, 2, true) + " USDT" : "USDT",
+        signCls(p.net_usdt != null ? p.net_usdt : p.ret_base)],
       ["평가 잔고", usd(p.value_usdt != null ? p.value_usdt : (Number(book.base) || 0) + (Number(p.net_usdt) || 0), 2) + " USDT",
         "기준 " + usd(book.base, 0) + " + 손익", signCls(p.net_usdt)],
       ["투자금액", usd(p.gross_usdt, 2) + " USDT", pct(p.gross_pct, 0, false) + " 투자 중", ""]
@@ -1313,8 +1315,8 @@
     function n2(v) { return v == null ? "—" : Number(v).toFixed(2); }
     if (asof) asof.textContent = (nd ? nd + "일 집계" : "") + (m.start ? " · " + m.start + "~" : "");
     [
-      ["손익", usd(p.net_usdt, 2, true) + " USDT", "누적", signCls(p.net_usdt != null ? p.net_usdt : p.ret_base)],
-      ["수익률", pctFine(m.cum != null ? m.cum : p.ret_base), "기준금액 대비", signCls(m.cum != null ? m.cum : p.ret_base)],
+      ["손익", usd(p.net_usdt, 2, true) + " USDT", "누적 · " + usd(book.base, 0) + " USDT 가정", signCls(p.net_usdt != null ? p.net_usdt : p.ret_base)],
+      ["수익률", pctFine(m.cum != null ? m.cum : p.ret_base), "처음부터 " + usd(book.base, 0) + " USDT 가정", signCls(m.cum != null ? m.cum : p.ret_base)],
       ["최악 손실", pct(m.maxdd, 2), "고점 대비", signCls(m.maxdd)],
       ["샤프", later(m.sharpe, 20, n2), "연환산 · 무위험 0%", ""]
     ].forEach(function (item) { kpis.appendChild(kpi(item[0], item[1], item[2], item[3])); });
