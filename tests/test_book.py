@@ -558,8 +558,23 @@ class BookTests(unittest.TestCase):
         ]
         bases = [{"t": "2026-12-01 09:00", "base": 100.0}, {"t": "2026-12-03 16:01", "base": 1000.0}]
         cum = chain_returns(hist, bases)
-        # 100 기준 +3% 뒤, 1000 기준으로 바뀐 구간부터 +10 USDT = +1% → 1.03 × 1.01 − 1
-        self.assertAlmostEqual(cum[-1], 1.03 * 1.01 - 1.0, places=9)
+        # 100 기준 +3% 뒤, 1000 기준으로 바뀐 구간부터 +10 USDT = +1% → 구간 수익률의 합 4%
+        self.assertAlmostEqual(cum[-1], 0.03 + 0.01, places=9)
+
+    def test_scaled_components_add_up(self):
+        from engine.live_report import scaled_returns
+
+        hist = [
+            {"t": "2026-11-29 20:00", "net": 0.0, "realized": 0.0, "unrealized": 0.0, "funding": 0.0, "fee": 0.0},
+            {"t": "2026-12-01 20:00", "net": 1.0, "realized": 0.0, "unrealized": 1.1, "funding": -0.02, "fee": 0.08},
+            {"t": "2026-12-04 20:00", "net": 10.92, "realized": 2.0, "unrealized": 9.7, "funding": -0.2, "fee": 0.58},
+        ]
+        bases = [{"t": "2026-11-29 19:00", "base": 80.0}, {"t": "2026-12-03 20:49", "base": 1000.0}]
+        last = scaled_returns(hist, bases)[-1]
+        self.assertAlmostEqual(last["net"], 1.0 / 80 + 9.92 / 1000, places=12)
+        self.assertAlmostEqual(
+            last["realized"] + last["unrealized"] + last["funding"] - last["fee"], last["net"], places=12
+        )
 
     def test_sizing_base_respects_margin(self):
         # 지갑이 작으면 기준금액을 증거금 한도까지 낮춘다(히스토리는 유지).

@@ -99,10 +99,16 @@ def _income(client: Binance, start_ms: int) -> List[Dict[str, Any]]:
     return [row for row in out if row.get("symbol") in ALLOW]
 
 
-def chain_returns(history: List[Dict[str, Any]], bases: List[Dict[str, Any]]) -> List[float]:
-    """시점별 누적 수익률(연결). 구간 손익을 그 구간이 시작될 때의 기준금액으로 나눠 곱해 나간다.
+COMPONENTS = ("net", "realized", "unrealized", "funding", "fee")
 
-    기준금액(운용 규모)이 바뀌어도(2026-12-03 100 → 1000 USDT) 수익률이 부풀거나 줄지 않는다.
+
+def scaled_returns(
+    history: List[Dict[str, Any]], bases: List[Dict[str, Any]]
+) -> List[Dict[str, float]]:
+    """시점별 누적 수익률(기준금액 대비), 항목별로.
+
+    구간(직전 기록 → 이 기록)의 손익 변화를 그 구간에 실제로 쓴 운용 기준금액(state/sizing_log.json)으로 나눠 더한다.
+    × 현재 기준금액 = "처음부터 지금 규모로 운용했다면"의 손익. 더하기라 평가·실현·보유비용·수수료 합이 손익과 맞는다.
     """
     marks = sorted((str(b["t"]), float(b["base"])) for b in bases if float(b.get("base") or 0) > 0)
 
@@ -113,16 +119,35 @@ def chain_returns(history: List[Dict[str, Any]], bases: List[Dict[str, Any]]) ->
                 out = value
         return out
 
-    out: List[float] = []
-    idx, prev_net, prev_t = 1.0, 0.0, None
+    out: List[Dict[str, float]] = []
+    acc = {key: 0.0 for key in COMPONENTS}
+    prev = {key: 0.0 for key in COMPONENTS}
     for row in history:
-        net = float(row["net"])
         den = base_at(str(row["t"]))
-        if den > 0:
-            idx *= 1.0 + (net - prev_net) / den
-        out.append(idx - 1.0)
-        prev_net, prev_t = net, str(row["t"])
+        for key in COMPONENTS:
+            value = float(row.get(key) or 0.0)
+            if den > 0:
+                acc[key] += (value - prev[key]) / den
+            prev[key] = value
+        out.append(dict(acc))
     return out
+
+
+def chain_returns(history: List[Dict[str, Any]], bases: List[Dict[str, Any]]) -> List[float]:
+    return [row["net"] for row in scaled_returns(history, bases)]
+
+
+def _load_bases(fallback: float) -> List[Dict[str, Any]]:
+    path = os.path.join(ROOT, "state", "sizing_log.json")
+    if os.path.exists(path):
+        try:
+            with open(path, "r", encoding="utf-8") as handle:
+                rows = json.load(handle)
+            if rows:
+                return rows
+        except (OSError, ValueError):
+            pass
+    return [{"t": "", "base": fallback}]
 
 
 def daily_metrics(history: List[Dict[str, Any]], base: float, rets_cum: Optional[List[float]] = None) -> Dict[str, Any]:
@@ -171,26 +196,6 @@ def daily_metrics(history: List[Dict[str, Any]], base: float, rets_cum: Optional
     return out
 
 
-def _latest_sizing() -> Optional[Tuple[str, float]]:
-    """state/live/<날짜>.json 중 가장 최근 실주문 기록의 (시각, 운용 기준금액)."""
-    folder = os.path.join(ROOT, "state", "live")
-    if not os.path.isdir(folder):
-        return None
-    for name in sorted(os.listdir(folder), reverse=True):
-        if not name.endswith(".json"):
-            continue
-        path = os.path.join(folder, name)
-        try:
-            with open(path, "r", encoding="utf-8") as handle:
-                row = json.load(handle)
-        except (OSError, ValueError):
-            continue
-        if row.get("sizing"):
-            stamp = datetime.fromtimestamp(os.path.getmtime(path), KST).strftime("%Y-%m-%d %H:%M")
-            return stamp, float(row["sizing"])
-    return None
-
-
 def build(client: Binance, state: Dict[str, Any]) -> Dict[str, Any]:
     now_ms = int(time.time() * 1000)
     account = client.request("GET", "/fapi/v2/account")
@@ -199,16 +204,10 @@ def build(client: Binance, state: Dict[str, Any]) -> Dict[str, Any]:
     base = float(
         state.get("base") or sizing_base(wallet, _env("ETF_SIZING_USDT"), leverage)
     )
-    bases = list(state.get("bases") or [])
-    sized = _latest_sizing()
-    if sized and state.get("start_ms") is not None:
-        if not bases:
-            bases = [{"t": _kst(int(state["start_ms"])), "base": base}]
-        last = float(bases[-1]["base"])
-        # 지갑·증거금 변동으로 매일 조금씩 바뀌는 기준금액은 무시하고, 운용 규모를 바꾼 날(25% 넘는 변화)만 새 구간을 연다.
-        if sized[1] > 0 and abs(sized[1] / last - 1.0) > 0.25:
-            bases.append({"t": sized[0], "base": sized[1]})
-        state["bases"] = bases
+    # 구간별 분모 = 그 시점 실주문이 쓴 운용 기준금액(rebalance.log_sizing). 현재 기준금액 = 마지막 값.
+    bases = _load_bases(base)
+    state["bases"] = bases
+    if float(bases[-1].get("base") or 0) > 0:
         base = float(bases[-1]["base"])
     risks = {
         row["symbol"]: row
@@ -283,8 +282,9 @@ def build(client: Binance, state: Dict[str, Any]) -> Dict[str, Any]:
     state["history"] = history[-5000:]
     # 수익률·손익은 "처음부터 지금 운용 규모(기준금액)로 운용했다면"(2026-12-03 사용자 지정):
     # 구간마다 손익을 그때 기준금액으로 나눠 연결한 수익률(시간가중) × 현재 기준금액. 실제 USDT 손익은 net_actual 로 남긴다.
-    chain = chain_returns(state["history"], state.get("bases") or [{"t": "", "base": base}])
-    twr = chain
+    scaled = scaled_returns(state["history"], bases)
+    chain = [row["net"] for row in scaled]
+    last_s = scaled[-1] if scaled else {key: 0.0 for key in COMPONENTS}
 
     fills = []
     for row in trades[-100:]:
@@ -316,15 +316,20 @@ def build(client: Binance, state: Dict[str, Any]) -> Dict[str, Any]:
             "note": "계좌 전체 값입니다. 다른 거래와 같이 쓰는 계좌라 손익은 포트폴리오 심볼만 따로 셉니다.",
         },
         "pnl": {
-            "realized": realized,
-            "unrealized": unrealized,
-            "funding": funding,
-            "fee": fee,
+            # 항목도 "처음부터 지금 규모" 환산. 실제 계좌 USDT 는 *_actual.
+            "realized": base * last_s["realized"],
+            "unrealized": base * last_s["unrealized"],
+            "funding": base * last_s["funding"],
+            "fee": base * last_s["fee"],
+            "realized_actual": realized,
+            "unrealized_actual": unrealized,
+            "funding_actual": funding,
+            "fee_actual": fee,
             "net": base * chain[-1] if chain else net,
             "net_actual": net,
             "value": base * (1.0 + chain[-1]) if chain else base + net,
             "ret_base": chain[-1] if chain else (net / base if base else 0.0),
-            "ret_twr": twr[-1] if twr else None,
+
             "gross": gross,
             "gross_pct": gross / base if base else 0.0,
             "turnover": turnover,

@@ -418,6 +418,25 @@ def usdt_wallet(account: Dict[str, Any]) -> float:
     return float(account.get("totalWalletBalance") or 0)
 
 
+SIZING_LOG = os.path.join(ROOT, "state", "sizing_log.json")
+
+
+def log_sizing(base: float, when: Optional[str] = None) -> None:
+    """실주문마다 쓴 운용 기준금액을 남긴다. live_report 가 구간별 수익률 분모로 쓴다."""
+    stamp = when or datetime.now(KST).strftime("%Y-%m-%d %H:%M")
+    rows: List[Dict[str, Any]] = []
+    if os.path.exists(SIZING_LOG):
+        with open(SIZING_LOG, "r", encoding="utf-8") as handle:
+            rows = json.load(handle)
+    rows = [row for row in rows if row.get("t") != stamp]
+    rows.append({"t": stamp, "base": round(float(base), 4)})
+    rows.sort(key=lambda row: row["t"])
+    tmp = SIZING_LOG + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as handle:
+        json.dump(rows, handle, ensure_ascii=False, indent=1)
+    os.replace(tmp, SIZING_LOG)
+
+
 def sizing_base(wallet: float, configured: str, leverage: int) -> float:
     """비중을 곱할 기준금액. 한도까지 다 채워도 증거금이 지갑의 95% 안이어야 한다.
 
@@ -597,6 +616,8 @@ def run(live: bool) -> None:
     if live:
         equity = sizing_base(wallet, _env("ETF_SIZING_USDT") or str(SIZING_USDT), leverage)
         print("증거금 %.2f USDT, 운용 기준금액 %.2f USDT, 레버리지 %d배" % (wallet, equity, leverage))
+        if client is not None:
+            log_sizing(equity)
     specs = load_filters()
     market = load_market()
     max_order = order_cap(equity, live, _env("ETF_MAX_ORDER_USDT"))
