@@ -1798,6 +1798,132 @@
     if (ev.key === "Escape") closeTradeWhy();
   });
 
+  // 실시간 반영: 매시 기록(서버) 사이에는 바이낸스 공개 시세(마크가격)로 보유 수량 × 가격 변화를 더해
+  // 계좌현황 수치와 그래프 끝점을 갱신한다. 키 없이 공개 API만 쓰며, 펀딩·수수료는 다음 매시 기록에서 반영된다.
+  var LIVE_TICK_MS = 15000;
+  var SNAPSHOT_RELOAD_MS = 5 * 60 * 1000;
+  var liveSnap = null;
+
+  function seoulStamp(date) {
+    var parts = {};
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false
+    }).formatToParts(date).forEach(function (p) { parts[p.type] = p.value; });
+    var hh = parts.hour === "24" ? "00" : parts.hour;
+    return {
+      minute: parts.year + "-" + parts.month + "-" + parts.day + " " + hh + ":" + parts.minute,
+      clock: hh + ":" + parts.minute + ":" + parts.second
+    };
+  }
+
+  function liveBook(snap, marks) {
+    var held = (snap.positions || []).filter(function (row) { return row.held && Number(row.qty); });
+    var delta = 0, priced = 0;
+    var positions = (snap.positions || []).map(function (row) {
+      var copy = {};
+      Object.keys(row).forEach(function (k) { copy[k] = row[k]; });
+      var m = marks[row.code];
+      if (row.held && Number(row.qty) && m != null && Number(row.mark) > 0) {
+        var d = Number(row.qty) * (m - Number(row.mark));
+        delta += d;
+        priced += 1;
+        copy.mark = m;
+        copy.notional = Math.abs(Number(row.qty)) * m;
+        copy.upnl = (Number(row.upnl) || 0) + d;
+      }
+      return copy;
+    });
+    if (!held.length || !priced) return null;
+    var base = Number(snap.base) || 1000;
+    var book = {};
+    Object.keys(snap).forEach(function (k) { book[k] = snap[k]; });
+    book.positions = positions;
+    var gross = positions.reduce(function (acc, row) { return acc + (row.held ? Number(row.notional) || 0 : 0); }, 0);
+    book.pnl = {};
+    Object.keys(snap.pnl || {}).forEach(function (k) { book.pnl[k] = snap.pnl[k]; });
+    book.pnl.gross_usdt = gross;
+    book.pnl.gross_pct = gross / base;
+    positions.forEach(function (row) { row.weight = row.held ? (Number(row.notional) || 0) / base : 0; });
+
+    var ac = snap.actual || {};
+    book.actual = {};
+    Object.keys(ac).forEach(function (k) { book.actual[k] = ac[k]; });
+    if (ac.net != null) book.actual.net = Number(ac.net) + delta;
+    if (ac.unrealized != null) book.actual.unrealized = Number(ac.unrealized) + delta;
+    book.actual.gross = gross;
+    book.actual.invested_pct = gross / base;
+
+    var ix = snap.index || {};
+    var hist = ix.history || [];
+    if (hist.length) {
+      var lastV = Number(hist[hist.length - 1].v);
+      var v = lastV * (1 + delta / base);
+      var stamp = seoulStamp(new Date());
+      book.index = {};
+      Object.keys(ix).forEach(function (k) { book.index[k] = ix[k]; });
+      book.index.value = v;
+      book.index.ret = v / 100 - 1;
+      book.index.history = hist.concat(stamp.minute > String(hist[hist.length - 1].t) ? [{ t: stamp.minute, v: v }] : []);
+      if (book.index.history.length === hist.length) {
+        book.index.history = hist.slice(0, -1).concat([{ t: hist[hist.length - 1].t, v: v }]);
+      }
+      var extra = book.index.history.length - hist.length;
+      book.index.peers = (ix.peers || []).map(function (peer) {
+        var copy = {};
+        Object.keys(peer).forEach(function (k) { copy[k] = peer[k]; });
+        var ph = peer.history || [];
+        copy.history = extra && ph.length ? ph.concat([ph[ph.length - 1]]) : ph;
+        return copy;
+      });
+      book.liveClock = stamp.clock;
+    }
+    return book;
+  }
+
+  function fetchMarks(codes) {
+    return Promise.all(codes.map(function (code) {
+      return fetch("https://fapi.binance.com/fapi/v1/premiumIndex?symbol=" + code + "USDT")
+        .then(function (res) { return res.ok ? res.json() : null; })
+        .then(function (j) { return [code, j && Number(j.markPrice) > 0 ? Number(j.markPrice) : null]; })
+        .catch(function () { return [code, null]; });
+    })).then(function (pairs) {
+      var out = {};
+      pairs.forEach(function (p) { if (p[1] != null) out[p[0]] = p[1]; });
+      return out;
+    });
+  }
+
+  function liveTick() {
+    if (!liveSnap || document.hidden) return;
+    var codes = (liveSnap.positions || []).filter(function (row) { return row.held && Number(row.qty); })
+      .map(function (row) { return row.code; });
+    if (!codes.length) return;
+    fetchMarks(codes).then(function (marks) {
+      var book = liveBook(liveSnap, marks);
+      if (!book || !window.__book) return;
+      window.__book.live_book = book;
+      renderBook(book);
+      drawBookChart(book, null);
+      var asOf = document.getElementById("bookAsOf");
+      if (asOf) asOf.textContent = "실시간 " + book.liveClock + " · 시세 반영 (기록 " + (liveSnap.asof || "—") + ")";
+    });
+  }
+
+  function reloadSnapshot() {
+    fetch("data/latest.json?t=" + Date.now())
+      .then(function (res) { return res.ok ? res.json() : null; })
+      .then(function (data) {
+        if (!data || !data.live_book) return;
+        if (liveSnap && data.live_book.asof === liveSnap.asof) return;
+        window.__book = data;
+        liveSnap = data.live_book;
+        render(data);
+        liveTick();
+      })
+      .catch(function () {});
+  }
+
   var stored = localStorage.getItem("dream-etf-theme");
   if (stored) document.documentElement.setAttribute("data-theme", stored);
   document.getElementById("theme").addEventListener("click", function () {
@@ -1815,6 +1941,11 @@
     .then(function (data) {
       window.__book = data;
       render(data);
+      liveSnap = data.live_book || null;
+      liveTick();
+      setInterval(liveTick, LIVE_TICK_MS);
+      setInterval(reloadSnapshot, SNAPSHOT_RELOAD_MS);
+      document.addEventListener("visibilitychange", function () { if (!document.hidden) liveTick(); });
     })
     .catch(function (err) {
       document.getElementById("headline").textContent = "장부를 읽지 못했습니다";
