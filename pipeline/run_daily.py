@@ -1,4 +1,4 @@
-"""다섯 dream 사이트를 읽어 dream-etf 장부를 갱신한다.
+"""여섯 dream 사이트를 읽어 dream-etf 장부를 갱신한다.
 
 사용:
     python pipeline/run_daily.py
@@ -16,7 +16,7 @@ import time
 import urllib.error
 import urllib.request
 from datetime import datetime
-from typing import Any, Dict
+from typing import Any, Dict, Optional, Tuple
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
@@ -169,6 +169,20 @@ def _trim_sleeve(raw: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+def _latest_archive(code: str, before: str) -> Optional[Tuple[str, Dict[str, Any]]]:
+    """data/archive/<날짜>/<code>.json 중 before 이전 가장 최근 것."""
+    if not os.path.isdir(ARCHIVE):
+        return None
+    for day in sorted(os.listdir(ARCHIVE), reverse=True):
+        if day >= before:
+            continue
+        path = os.path.join(ARCHIVE, day, code + ".json")
+        if os.path.exists(path):
+            with open(path, "r", encoding="utf-8") as handle:
+                return day, json.load(handle)
+    return None
+
+
 def fetch_sleeves(asof: str, offline: bool) -> Dict[str, Dict[str, Any]]:
     sleeves = {}
     for code in SLEEVE_ORDER:
@@ -182,7 +196,14 @@ def fetch_sleeves(asof: str, offline: bool) -> Dict[str, Dict[str, Any]]:
         try:
             raw = _get(SOURCES[code])
         except (urllib.error.URLError, TimeoutError, ValueError) as exc:
-            raise SystemExit("%s 분석 다운로드 실패: %s" % (code, exc))
+            # 한 사이트 장애로 장부 전체가 멈추지 않게, 가장 최근 보관본으로 계속한다.
+            # 보관본의 분석일이 STALE_DAYS 를 넘기면 그 슬리브는 signals 에서 비중 0 이 된다.
+            prev = _latest_archive(code, asof)
+            if prev is None:
+                raise SystemExit("%s 분석 다운로드 실패(보관본 없음): %s" % (code, exc))
+            print("%s 분석 다운로드 실패, %s 보관본 사용: %s" % (code, prev[0], exc))
+            sleeves[code] = prev[1]
+            continue
         trimmed = _trim_sleeve(raw)
         _write(dest, trimmed)
         sleeves[code] = trimmed
@@ -295,7 +316,11 @@ def public_view(book: Dict[str, Any], ledger: Dict[str, Any]) -> Dict[str, Any]:
     if isinstance(live_view, dict) and "min_equity_usdt" in live_view:
         need = float(live_view.pop("min_equity_usdt") or 0)
         live_view.pop("wallet_ok", None)
-        base = float((book_view or {}).get("base") or 0) if isinstance(book_view, dict) else 0.0
+        base = (
+            float((book_view or {}).get("base") or 0)
+            if isinstance(book_view, dict)
+            else 0.0
+        )
         live_view["base_need_ratio"] = (need / base) if base > 0 else None
         live_view["base_ok"] = (need <= base) if base > 0 else None
     return payload

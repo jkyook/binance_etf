@@ -2,7 +2,7 @@
 
 비교 상품:
 - SPY / QQQ: 바이낸스 TradFi 무기한(SPYUSDT·QQQUSDT) 1시간봉 — 주말·야간도 연속
-- AOR: Yahoo 1시간봉 + 비어 있는 구간은 SPYUSDT 수익률로 메움(성장배분≈주식 민감)
+- AOR: Yahoo 1시간봉 + 미국 장 밖 공백은 SPYUSDT 수익률 × 0.6(주식 비중)으로 메움
 
 실계좌 history 시각(KST)에 직전 봉을 맞춰 같은 기준금액으로 누적한다.
 """
@@ -41,12 +41,13 @@ PEERS = (
     },
     {
         "code": "AOR",
-        "name": "성장배분 ETF",
-        "note": "주식·채권 혼합 · Yahoo 1시간봉, 공백은 SPYUSDT로 메움",
+        "name": "60/40 균형배분 ETF",
+        "note": "iShares 주식 60·채권 40 혼합 · Yahoo 1시간봉, 장 밖 공백은 SPYUSDT×0.6으로 메움",
         "color": "#a855f7",
         "binance": None,
         "yahoo": "AOR",
         "fill_with": "SPY",
+        "fill_beta": 0.6,
     },
 )
 
@@ -147,12 +148,16 @@ def _fill_with_driver(
     sparse: List[Tuple[str, float]],
     driver: List[Tuple[str, float]],
     start_ts: str,
+    beta: float = 1.0,
 ) -> List[Tuple[str, float]]:
-    """sparse에 없는 driver 시각을, 직전 sparse 가격 × driver 상대수익으로 채운다."""
+    """sparse에 없는 driver 시각을 '직전 sparse 가격 × (1 + beta × driver 상대수익)'으로 채운다.
+
+    시간 순으로 걸으며 실제 sparse 관측이 나올 때마다 기준점을 그 값으로 다시 잡는다.
+    """
     if not driver:
         return sparse
     sparse_map = {when: price for when, price in sparse}
-    # 개시 직전 sparse·driver 앵커
+    driver_map = {when: price for when, price in driver}
     base_sparse = _price_on_or_before(sparse, start_ts)
     base_driver = _price_on_or_before(driver, start_ts)
     if base_sparse is None and sparse:
@@ -162,36 +167,21 @@ def _fill_with_driver(
     if not base_sparse or not base_driver:
         return sparse
 
-    filled: Dict[str, float] = dict(sparse_map)
-    last_sparse_ts = None
-    last_sparse_px = base_sparse
-    last_driver_at_sparse = base_driver
-    # sparse 타임스탬프 순회하며 앵커 갱신
-    sparse_times = sorted(sparse_map)
-    di = 0
-    for st in sparse_times:
-        while di < len(driver) and driver[di][0] <= st:
-            di += 1
-        last_sparse_ts = st
-        last_sparse_px = sparse_map[st]
-        last_driver_at_sparse = _price_on_or_before(driver, st) or last_driver_at_sparse
-
-    # driver 전체 시각을 돌며 빈 곳 채움
-    for when, dpx in driver:
-        if when < start_ts and when not in filled:
-            # 개시 전은 driver만으로 sparse 스케일
-            filled[when] = base_sparse * (dpx / base_driver)
+    filled: Dict[str, float] = {}
+    anchor_px, anchor_d = base_sparse, base_driver
+    for when in sorted(set(sparse_map) | set(driver_map)):
+        dpx = driver_map.get(when) or _price_on_or_before(driver, when)
+        if when in sparse_map:
+            filled[when] = sparse_map[when]
+            if when >= start_ts and dpx:
+                anchor_px, anchor_d = sparse_map[when], dpx
             continue
-        if when in filled:
-            last_sparse_ts = when
-            last_sparse_px = filled[when]
-            last_driver_at_sparse = dpx
+        if not dpx or anchor_d <= 0:
             continue
-        # 직전 관측 sparse 대비 driver 상대 변화
-        ref_driver = last_driver_at_sparse or base_driver
-        if ref_driver <= 0:
-            continue
-        filled[when] = last_sparse_px * (dpx / ref_driver)
+        if when < start_ts:
+            filled[when] = base_sparse * (1.0 + beta * (dpx / base_driver - 1.0))
+        else:
+            filled[when] = anchor_px * (1.0 + beta * (dpx / anchor_d - 1.0))
     return sorted(filled.items())
 
 
@@ -219,7 +209,7 @@ def load_peer_prices(
     cached = _load_cache()
     age = time.time() - float(cached.get("fetched_ts") or 0)
     same_start = (cached.get("start") or "")[:10] == (start or "")[:10]
-    source = "binance+yahoo_fill"
+    source = "binance+yahoo_fill_b06"
     if (
         same_start
         and (cached.get("source") or "") == source
@@ -258,7 +248,9 @@ def load_peer_prices(
                     print("Yahoo", yahoo, "실패:", repr(exc)[:120])
             fill_code = row.get("fill_with")
             if fill_code and levels.get(fill_code):
-                bars = _fill_with_driver(bars, levels[fill_code], _norm_ts(start))
+                bars = _fill_with_driver(
+                    bars, levels[fill_code], _norm_ts(start), float(row.get("fill_beta") or 1.0)
+                )
             levels[code] = bars
     except Exception as exc:
         print("peer 시간봉 다운로드 실패, 캐시 사용:", repr(exc)[:160])

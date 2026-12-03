@@ -1,6 +1,6 @@
 (function () {
-  var ORDER = ["DRAM", "ARTY", "XBI", "XLE", "TMF"];
-  var SLEEVE_COLOR = { DRAM: "#5b6cff", ARTY: "#2fcf91", XBI: "#f0b13a", XLE: "#5aa6a0", TMF: "#ff6b6b", cash: "#9aa3b5" };
+  var ORDER = ["DRAM", "ARTY", "XBI", "XLE", "XAU", "TMF"];
+  var SLEEVE_COLOR = { DRAM: "#5b6cff", ARTY: "#2fcf91", XBI: "#f0b13a", XLE: "#5aa6a0", XAU: "#c9a227", TMF: "#ff6b6b", cash: "#9aa3b5" };
 
   function el(tag, cls, text) {
     var node = document.createElement(tag);

@@ -138,6 +138,7 @@ def _history(hedge=-0.6, months=130):
             "ARTY": 0.007 + 1.0 * factor + 0.03 * math.cos(t * 3.7),
             "XBI": 0.005 + 0.8 * factor + 0.04 * math.sin(t * 5.3 + 1.0),
             "XLE": 0.006 + 0.2 * factor + 0.04 * math.cos(t * 2.3 + 0.5),
+            "XAU": 0.006 + 0.05 * factor + 0.04 * math.sin(t * 3.1 + 0.7),
             "TMF": 0.002 + hedge * factor + 0.03 * math.cos(t * 4.1 + 2.0),
         }
         for code in SLEEVE_ORDER:
@@ -232,13 +233,27 @@ class BookTests(unittest.TestCase):
         good = _sleeve(0.20, 0.20, ic=0.25, pred=0.12, real=0.10, n_eval=40)
         self.assertLess(
             build_book(
-                {"DRAM": bad, "ARTY": good, "XBI": good, "XLE": good, "TMF": good},
+                {
+                    "DRAM": bad,
+                    "ARTY": good,
+                    "XBI": good,
+                    "XLE": good,
+                    "XAU": good,
+                    "TMF": good,
+                },
                 _marks(),
                 "2026-11-29",
                 "t",
             )["sleeves"][0]["skill"],
             build_book(
-                {"DRAM": good, "ARTY": good, "XBI": good, "XLE": good, "TMF": good},
+                {
+                    "DRAM": good,
+                    "ARTY": good,
+                    "XBI": good,
+                    "XLE": good,
+                    "XAU": good,
+                    "TMF": good,
+                },
                 _marks(),
                 "2026-11-29",
                 "t",
@@ -246,13 +261,14 @@ class BookTests(unittest.TestCase):
         )
 
     def test_uncapped_scale_keeps_mix_weights(self):
-        weights = {code: 0.20 for code in SLEEVE_ORDER}
+        share = 1.0 / len(SLEEVE_ORDER)
+        weights = {code: share for code in SLEEVE_ORDER}
         vols = {code: 0.50 for code in SLEEVE_ORDER}
         scaled = scale_weights(weights, vols)
         # 한도 해제 상태에서는 목표 비중을 그대로 둔다.
         self.assertAlmostEqual(sum(abs(v) for v in scaled.values()), 1.0, places=6)
         for code in SLEEVE_ORDER:
-            self.assertAlmostEqual(scaled[code], 0.20, places=6)
+            self.assertAlmostEqual(scaled[code], share, places=6)
 
     def test_ledger_marks_pnl_and_replaces_same_day(self):
         ledger = new_ledger(10000)
@@ -303,13 +319,63 @@ class BookTests(unittest.TestCase):
         self.assertAlmostEqual(sum(weights.values()), 1.0, places=6)
 
     def test_risk_parity_converges_with_negative_correlation(self):
-        vols = {"DRAM": 0.45, "ARTY": 0.40, "XBI": 0.35, "XLE": 0.25, "TMF": 0.50}
+        vols = {
+            "DRAM": 0.45,
+            "ARTY": 0.40,
+            "XBI": 0.35,
+            "XLE": 0.25,
+            "XAU": 0.18,
+            "TMF": 0.50,
+        }
         corr = {
-            "DRAM": {"DRAM": 1.0, "ARTY": 0.7, "XBI": 0.4, "XLE": 0.1, "TMF": -0.4},
-            "ARTY": {"DRAM": 0.7, "ARTY": 1.0, "XBI": 0.4, "XLE": 0.0, "TMF": -0.3},
-            "XBI": {"DRAM": 0.4, "ARTY": 0.4, "XBI": 1.0, "XLE": 0.1, "TMF": -0.2},
-            "XLE": {"DRAM": 0.1, "ARTY": 0.0, "XBI": 0.1, "XLE": 1.0, "TMF": -0.1},
-            "TMF": {"DRAM": -0.4, "ARTY": -0.3, "XBI": -0.2, "XLE": -0.1, "TMF": 1.0},
+            "DRAM": {
+                "DRAM": 1.0,
+                "ARTY": 0.7,
+                "XBI": 0.4,
+                "XLE": 0.1,
+                "XAU": 0.0,
+                "TMF": -0.4,
+            },
+            "ARTY": {
+                "DRAM": 0.7,
+                "ARTY": 1.0,
+                "XBI": 0.4,
+                "XLE": 0.0,
+                "XAU": 0.05,
+                "TMF": -0.3,
+            },
+            "XBI": {
+                "DRAM": 0.4,
+                "ARTY": 0.4,
+                "XBI": 1.0,
+                "XLE": 0.1,
+                "XAU": -0.05,
+                "TMF": -0.2,
+            },
+            "XLE": {
+                "DRAM": 0.1,
+                "ARTY": 0.0,
+                "XBI": 0.1,
+                "XLE": 1.0,
+                "XAU": 0.1,
+                "TMF": -0.1,
+            },
+            "XAU": {
+                "DRAM": 0.0,
+                "ARTY": 0.05,
+                "XBI": -0.05,
+                "XLE": 0.1,
+                "XAU": 1.0,
+                "TMF": 0.2,
+            },
+            "TMF": {
+                "DRAM": -0.4,
+                "ARTY": -0.3,
+                "XBI": -0.2,
+                "XLE": -0.1,
+                "XAU": 0.2,
+                "TMF": 1.0,
+            },
         }
         weights = equal_risk_weights(vols, corr)
         contrib = risk_contributions(weights, vols, corr)
@@ -325,6 +391,21 @@ class BookTests(unittest.TestCase):
         self.assertGreater(joined["risk"]["hedge_corr"], 0)
         self.assertEqual(joined["weights"]["TMF"], 0)
         self.assertIn("헤지", joined["sleeves"][SLEEVE_ORDER.index("TMF")]["blocked"])
+        # 금은 헤지 조건과 무관한 일반 슬리브: TMF 가 빠져도 위험 예산을 받는다.
+        self.assertGreater(joined["weights"]["XAU"], 0)
+        self.assertIsNone(joined["sleeves"][SLEEVE_ORDER.index("XAU")]["blocked"])
+
+    def test_gold_sleeve_reads_dream_gold_and_trades_xauusdt(self):
+        from pipeline.config import PAGES, SOURCES, SYMBOLS
+
+        self.assertEqual(SYMBOLS["XAU"], "XAUUSDT")
+        self.assertEqual(
+            SOURCES["XAU"], "https://dream-xau.vercel.app/data/latest.json"
+        )
+        self.assertEqual(PAGES["XAU"], "https://dream-xau.vercel.app/")
+        self.assertEqual(
+            SOURCES["XLE"], "https://dream-xle.vercel.app/data/latest.json"
+        )
 
     def test_funding_cuts_weight(self):
         sleeves = _with_history(
