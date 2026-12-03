@@ -38,6 +38,7 @@ from pipeline.config import (  # noqa: E402
     LIMIT_SLIP,
     LIVE_LEVERAGE,
     SIZING_FLOOR_USDT,
+    SIZING_USDT,
     LIQUIDITY_FRAC,
     MAX_BASIS,
     MAX_SPREAD_BP,
@@ -266,15 +267,25 @@ def target_orders(
         delta_notional = abs(delta) * mark
         threshold = max(spec["min_notional"], band * equity)
         if not closing and delta_notional < threshold:
-            orders.append(
-                _skip(
-                    symbol,
-                    "차이 %.2f USDT가 거래 밴드 %.2f USDT 안입니다." % (delta_notional, threshold),
-                    current,
-                    target_qty,
-                    "band",
-                )
+            skip = _skip(
+                symbol,
+                "차이 %.2f USDT가 거래 밴드 %.2f USDT 안입니다." % (delta_notional, threshold),
+                current,
+                target_qty,
+                "band",
             )
+            if reducing:
+                # 같은 날 늘리는 주문이 있으면 증거금을 비우려고 이 줄이기를 살린다(아래 후처리).
+                skip["_reduce"] = {
+                    "qty": floor_step(abs(delta), spec["step"]),
+                    "min_qty": spec["min_qty"],
+                    "side": "BUY" if delta > 0 else "SELL",
+                    "price": limit_price(
+                        mark, "BUY" if delta > 0 else "SELL", spec["tick"]
+                    ),
+                    "mark": mark,
+                }
+            orders.append(skip)
             continue
         bid = float(quote.get("bid") or 0)
         ask = float(quote.get("ask") or 0)
@@ -346,7 +357,39 @@ def target_orders(
                 "note": note,
             }
         )
-    return orders
+    return _fund_new_buys(orders)
+
+
+def _fund_new_buys(orders: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """늘리는 주문이 있는 날에는 밴드 안이라 건너뛴 줄이기도 낸다(reduce-only 는 최소 주문금액 예외).
+
+    밴드만 보고 줄이기를 미루면, 새로 늘리는 슬리브(예: 2026-12-03 XAU 편입)의 증거금이 비지 않아
+    거래소가 'Margin is insufficient' 로 거절한다. 줄이기를 먼저 체결하도록 순서도 앞으로 둔다.
+    """
+    buying = any(row["action"] == "order" and not row["reduceOnly"] for row in orders)
+    out = []
+    for row in orders:
+        spec = row.pop("_reduce", None)
+        if buying and spec and spec["qty"] >= spec["min_qty"]:
+            row = {
+                "symbol": row["symbol"],
+                "action": "order",
+                "side": spec["side"],
+                "type": "LIMIT",
+                "timeInForce": "IOC",
+                "quantity": spec["qty"],
+                "price": spec["price"],
+                "mark": spec["mark"],
+                "reduceOnly": True,
+                "current_qty": row["current_qty"],
+                "target_qty": row["target_qty"],
+                "notional": spec["qty"] * spec["mark"],
+                "note": "밴드 안이지만 새로 늘리는 주문의 증거금을 비우려고 줄입니다.",
+            }
+        out.append(row)
+    first = [r for r in out if r["action"] == "order" and r["reduceOnly"]]
+    rest = [r for r in out if not (r["action"] == "order" and r["reduceOnly"])]
+    return first + rest
 
 
 def min_equity(
@@ -363,6 +406,18 @@ def min_equity(
     return need
 
 
+def usdt_wallet(account: Dict[str, Any]) -> float:
+    """운용 기준이 되는 지갑 = 선물 지갑의 USDT 잔고만.
+
+    2026-12-03 Multi-Assets 모드를 켜서 USDC·FDUSD 도 증거금으로 쓰지만, totalWalletBalance 는
+    그 자산까지 합쳐 커지므로 운용 규모가 저절로 늘지 않게 USDT 행만 본다(나머지는 증거금 여유).
+    """
+    for row in account.get("assets") or []:
+        if row.get("asset") == "USDT":
+            return float(row.get("walletBalance") or 0)
+    return float(account.get("totalWalletBalance") or 0)
+
+
 def sizing_base(wallet: float, configured: str, leverage: int) -> float:
     """비중을 곱할 기준금액. 한도까지 다 채워도 증거금이 지갑의 95% 안이어야 한다.
 
@@ -372,13 +427,13 @@ def sizing_base(wallet: float, configured: str, leverage: int) -> float:
     base = max(
         wallet, float(configured) if (configured or "").strip() else SIZING_FLOOR_USDT
     )
-    if leverage < 1 or leverage > 3:
-        raise SystemExit("레버리지는 1~3배만 허용합니다.")
+    if leverage < 1 or leverage > 5:
+        raise SystemExit("레버리지는 1~5배만 허용합니다.")
     cap = max(GROSS_CAP, 1e-9)
     limit = wallet * leverage * 0.95 / cap
     if base > limit + 1e-9:
         print(
-            "기준금액 %.0f → %.2f USDT로 조정 (지갑 %.2f × %d배 × 95%% / 총노출한도 %.0f%%)"
+            "기준금액 %.0f → %.2f USDT로 조정 (증거금 %.2f × %d배 × 95%% / 총노출한도 %.0f%%)"
             % (base, limit, wallet, leverage, GROSS_CAP * 100)
         )
         base = limit
@@ -530,7 +585,8 @@ def run(live: bool) -> None:
         if dual.get("dualSidePosition"):
             raise SystemExit("헤지 모드입니다. 원웨이 모드에서만 맞춥니다. 계정 설정은 바꾸지 않았습니다.")
         account = client.request("GET", "/fapi/v2/account")
-        equity = float(account.get("totalWalletBalance") or 0)
+        # 상한 계산은 계좌 증거금 전체(Multi-Assets: USDT+USDC+FDUSD, 평가손익 포함).
+        equity = float(account.get("totalMarginBalance") or 0) or usdt_wallet(account)
         if equity <= 0:
             raise SystemExit("선물 지갑 잔고가 0입니다.")
         positions = {symbol: row["qty"] for symbol, row in _positions(client).items()}
@@ -539,8 +595,8 @@ def run(live: bool) -> None:
     wallet = equity
     leverage = int(_env("ETF_LEVERAGE") or LIVE_LEVERAGE)
     if live:
-        equity = sizing_base(wallet, _env("ETF_SIZING_USDT"), leverage)
-        print("지갑 %.2f USDT, 운용 기준금액 %.2f USDT, 레버리지 %d배" % (wallet, equity, leverage))
+        equity = sizing_base(wallet, _env("ETF_SIZING_USDT") or str(SIZING_USDT), leverage)
+        print("증거금 %.2f USDT, 운용 기준금액 %.2f USDT, 레버리지 %d배" % (wallet, equity, leverage))
     specs = load_filters()
     market = load_market()
     max_order = order_cap(equity, live, _env("ETF_MAX_ORDER_USDT"))

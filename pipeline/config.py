@@ -80,7 +80,11 @@ CARRY_MAX = 1.20
 # 실계좌 크기. 비중은 max(지갑, SIZING_FLOOR_USDT)에 곱한다. 선물이라 명목이 지갑보다 커질 수 있어
 # 기준금액 × 총노출이 지갑 × 레버리지의 95%를 넘으면 기준금액만 낮춘다(성과 히스토리는 유지).
 SIZING_FLOOR_USDT = 100.0
-LIVE_LEVERAGE = 2
+# 2026-12-03: 운용 규모 1000 USDT, 심볼 레버리지 5배(사용자 지정, 코드 허용 1~5배).
+# Multi-Assets 모드라 USDC·FDUSD 까지 증거금(totalMarginBalance)이고, 상한은 증거금 × 레버리지 × 95%
+# (증거금 약 331 × 5 × 95% ≈ 1570 이라 1000 그대로). 계좌 실질 레버리지는 (1000 + 다른 포지션) / 증거금 ≈ 3배.
+SIZING_USDT = 1000.0
+LIVE_LEVERAGE = 5
 
 # 비용·체결
 FEE_ONE_WAY = 0.0004

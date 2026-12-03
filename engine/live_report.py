@@ -15,7 +15,7 @@ import os
 import sys
 import time
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
@@ -29,6 +29,7 @@ from engine.rebalance import (  # noqa: E402
     _env,
     _write,
     sizing_base,
+    usdt_wallet,
 )
 from pipeline.config import KST, LIVE_LEVERAGE, SLEEVE_ORDER, SYMBOLS  # noqa: E402
 
@@ -98,29 +99,57 @@ def _income(client: Binance, start_ms: int) -> List[Dict[str, Any]]:
     return [row for row in out if row.get("symbol") in ALLOW]
 
 
-def daily_metrics(history: List[Dict[str, Any]], base: float) -> Dict[str, Any]:
-    """시점 기록에서 날짜별 마지막 값을 골라 일간 수익률 지표를 만든다."""
-    closes: Dict[str, float] = {}
+def chain_returns(history: List[Dict[str, Any]], bases: List[Dict[str, Any]]) -> List[float]:
+    """시점별 누적 수익률(연결). 구간 손익을 그 구간이 시작될 때의 기준금액으로 나눠 곱해 나간다.
+
+    기준금액(운용 규모)이 바뀌어도(2026-12-03 100 → 1000 USDT) 수익률이 부풀거나 줄지 않는다.
+    """
+    marks = sorted((str(b["t"]), float(b["base"])) for b in bases if float(b.get("base") or 0) > 0)
+
+    def base_at(when: str) -> float:
+        out = marks[0][1] if marks else 0.0
+        for at, value in marks:
+            if at <= when:
+                out = value
+        return out
+
+    out: List[float] = []
+    idx, prev_net, prev_t = 1.0, 0.0, None
     for row in history:
-        closes[row["t"][:10]] = float(row["net"])
+        net = float(row["net"])
+        den = base_at(prev_t if prev_t is not None else str(row["t"]))
+        if den > 0:
+            idx *= 1.0 + (net - prev_net) / den
+        out.append(idx - 1.0)
+        prev_net, prev_t = net, str(row["t"])
+    return out
+
+
+def daily_metrics(history: List[Dict[str, Any]], base: float, rets_cum: Optional[List[float]] = None) -> Dict[str, Any]:
+    """시점 기록에서 날짜별 마지막 값을 골라 일간 수익률 지표를 만든다(연결 누적수익 기준)."""
+    if rets_cum is None:
+        rets_cum = [float(row["net"]) / base if base else 0.0 for row in history]
+    closes: Dict[str, float] = {}
+    for row, cum in zip(history, rets_cum):
+        closes[row["t"][:10]] = cum
     days = sorted(closes)
-    values = [base + closes[day] for day in days]
+    values = [1.0 + closes[day] for day in days]
     out: Dict[str, Any] = {"n_days": len(days), "start": days[0] if days else None}
     if not values or base <= 0:
         return out
-    peak = base
+    peak = 1.0
     maxdd = 0.0
     for value in values:
         peak = max(peak, value)
         maxdd = min(maxdd, value / peak - 1.0)
     rets = []
-    prev = base
+    prev = 1.0
     for value in values:
         rets.append(value / prev - 1.0)
         prev = value
     out.update(
         {
-            "cum": values[-1] / base - 1.0,
+            "cum": values[-1] - 1.0,
             "maxdd": maxdd,
             "best": max(rets),
             "worst": min(rets),
@@ -138,18 +167,49 @@ def daily_metrics(history: List[Dict[str, Any]], base: float) -> Dict[str, Any]:
         )
         out["sortino"] = (mean * 365.0 / down) if down > 1e-12 else None
     if len(rets) >= 30:
-        out["cagr"] = (values[-1] / base) ** (365.0 / len(rets)) - 1.0
+        out["cagr"] = values[-1] ** (365.0 / len(rets)) - 1.0
     return out
+
+
+def _latest_sizing() -> Optional[Tuple[str, float]]:
+    """state/live/<날짜>.json 중 가장 최근 실주문 기록의 (시각, 운용 기준금액)."""
+    folder = os.path.join(ROOT, "state", "live")
+    if not os.path.isdir(folder):
+        return None
+    for name in sorted(os.listdir(folder), reverse=True):
+        if not name.endswith(".json"):
+            continue
+        path = os.path.join(folder, name)
+        try:
+            with open(path, "r", encoding="utf-8") as handle:
+                row = json.load(handle)
+        except (OSError, ValueError):
+            continue
+        if row.get("sizing"):
+            stamp = datetime.fromtimestamp(os.path.getmtime(path), KST).strftime("%Y-%m-%d %H:%M")
+            return stamp, float(row["sizing"])
+    return None
 
 
 def build(client: Binance, state: Dict[str, Any]) -> Dict[str, Any]:
     now_ms = int(time.time() * 1000)
     account = client.request("GET", "/fapi/v2/account")
-    wallet = _f(account.get("totalWalletBalance"))
+    wallet = usdt_wallet(account)
     leverage = int(_env("ETF_LEVERAGE") or LIVE_LEVERAGE)
     base = float(
         state.get("base") or sizing_base(wallet, _env("ETF_SIZING_USDT"), leverage)
     )
+    bases = list(state.get("bases") or [])
+    sized = _latest_sizing()
+    if sized and state.get("start_ms") is not None:
+        if not bases:
+            bases = [{"t": _kst(int(state["start_ms"])), "base": base}]
+        last = float(bases[-1]["base"])
+        # 지갑·증거금 변동으로 매일 조금씩 바뀌는 기준금액은 무시하고, 운용 규모를 바꾼 날(25% 넘는 변화)만 새 구간을 연다.
+        if sized[1] > 0 and abs(sized[1] / last - 1.0) > 0.25:
+            bases.append({"t": sized[0], "base": sized[1]})
+        state["bases"] = bases
+        base = float(bases[-1]["base"])
     risks = {
         row["symbol"]: row
         for row in client.request("GET", "/fapi/v2/positionRisk")
@@ -221,6 +281,10 @@ def build(client: Binance, state: Dict[str, Any]) -> Dict[str, Any]:
     history = [row for row in state.get("history") or [] if row["t"] != point["t"]]
     history.append(point)
     state["history"] = history[-5000:]
+    # 수익률은 현재 운용 기준금액 한 기준: 누적 손익 ÷ 기준금액, 평가 잔고 = 기준금액 + 누적 손익(2026-12-03 사용자 지정).
+    # 규모를 바꾸면 과거 곡선도 새 기준으로 다시 나뉜다. 연결(시간가중) 수익률은 chain_returns 로 따로 남긴다.
+    chain = [float(row["net"]) / base if base else 0.0 for row in state["history"]]
+    twr = chain_returns(state["history"], state.get("bases") or [{"t": "", "base": base}])
 
     fills = []
     for row in trades[-100:]:
@@ -259,6 +323,7 @@ def build(client: Binance, state: Dict[str, Any]) -> Dict[str, Any]:
             "net": net,
             "value": base + net,
             "ret_base": net / base if base else 0.0,
+            "ret_twr": twr[-1] if twr else None,
             "gross": gross,
             "gross_pct": gross / base if base else 0.0,
             "turnover": turnover,
@@ -266,10 +331,13 @@ def build(client: Binance, state: Dict[str, Any]) -> Dict[str, Any]:
         },
         "positions": positions,
         "fills": list(reversed(fills)),
-        "metrics": daily_metrics(state["history"], base),
+        "metrics": daily_metrics(state["history"], base, chain),
+        "bases": state.get("bases") or [],
+        # 비교(SPY·QQQ·AOR) 시작: 운용 규모를 마지막으로 바꾼 시점. 바꾼 적 없으면 운용 개시.
+        "cmp_start": (state.get("bases") or [{}])[-1].get("t") if len(state.get("bases") or []) > 1 else _kst(start_ms),
         "history": [
-            {"t": row["t"], "value": base + row["net"], "net": row["net"]}
-            for row in state["history"]
+            {"t": row["t"], "value": base * (1.0 + ret), "net": row["net"], "ret": ret}
+            for row, ret in zip(state["history"], chain)
         ],
     }
 
@@ -597,7 +665,7 @@ def public_view(report: Dict[str, Any]) -> Dict[str, Any]:
         "history": [
             {
                 "t": row["t"],
-                "ret": of_base(row.get("net")),
+                "ret": row.get("ret") if row.get("ret") is not None else of_base(row.get("net")),
                 "net_usdt": money(row.get("net")),
                 "value_usdt": money(
                     row.get("value")
@@ -608,11 +676,34 @@ def public_view(report: Dict[str, Any]) -> Dict[str, Any]:
             for row in report.get("history") or []
         ],
     }
+    # 비교: 운용 개시부터, DREAM 은 "지금 보유 비중을 그때부터 들고 있었다면"(실계좌는 중간에 규모·구성이 바뀜).
+    cmp_start = str(view.get("start") or "")
+    view["compare"] = None
+    try:
+        from engine.peers import build_hypo
+
+        held = {
+            row["code"]: _f(row.get("notional")) / base
+            for row in report.get("positions") or []
+            if base and _f(row.get("notional"))
+        }
+        hypo = build_hypo(cmp_start, base, list(view.get("history") or []), held)
+        if hypo:
+            view["compare"] = {
+                "start": cmp_start,
+                "basis": "현재 보유 비중을 운용 개시부터 유지했다고 가정(펀딩·수수료 제외)",
+                "weights": hypo["weights"],
+                "ret": hypo["ret"],
+                "net_usdt": money(hypo["net_usdt"]),
+                "history": hypo["history"],
+            }
+    except Exception as exc:  # 네트워크 실패 시 비교만 생략
+        print("현재 비중 가정 비교 생략:", repr(exc)[:160])
     try:
         from engine.peers import build_peers
 
         view["peers"] = build_peers(
-            str(view.get("start") or ""),
+            cmp_start,
             base,
             list(view.get("history") or []),
         )

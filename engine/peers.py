@@ -304,6 +304,10 @@ def build_peers(
         last_px = anchor
         for point in history:
             ts = _norm_ts(str(point.get("t") or ""))
+            if ts < start_ts:
+                # 비교 시작(운용 규모 변경 시점) 전은 0 으로 둔다. 곡선은 실계좌 기록과 같은 시점 수를 유지.
+                series.append({"t": point.get("t"), "ret": 0.0, "value_usdt": round(base, 4), "net_usdt": 0.0})
+                continue
             px = _price_on_or_before(rows, ts)
             if px is None:
                 px = last_px
@@ -320,8 +324,14 @@ def build_peers(
             )
         if not series:
             continue
-        start_ret = series[0]["ret"]
-        for row in series:
+        start_ret = next(
+            (row["ret"] for row, point in zip(series, history)
+             if _norm_ts(str(point.get("t") or "")) >= start_ts),
+            0.0,
+        )
+        for row, point in zip(series, history):
+            if _norm_ts(str(point.get("t") or "")) < start_ts:
+                continue
             adj = row["ret"] - start_ret
             row["ret"] = adj
             row["value_usdt"] = round(base * (1.0 + adj), 4)
@@ -343,3 +353,50 @@ def build_peers(
             }
         )
     return out
+
+
+def build_hypo(
+    start: str,
+    base: float,
+    history: List[Dict[str, Any]],
+    weights: Dict[str, float],
+) -> Optional[Dict[str, Any]]:
+    """지금 보유 비중을 비교 시작 시점부터 그대로 들고 있었다면(매수 후 보유, 현금 0% 수익)의 손익.
+
+    실계좌는 규모·구성을 중간에 바꿔 같은 기간 ETF 와 바로 비교하기 어렵다. 펀딩·수수료는 넣지 않는다.
+    """
+    from pipeline.config import SYMBOLS
+
+    if not start or base <= 0 or not history:
+        return None
+    start_ts = _norm_ts(start)
+    start_ms = _parse_start_ms(start)
+    legs = []
+    for code, weight in weights.items():
+        if not weight or code not in SYMBOLS:
+            continue
+        rows = _fetch_binance_hourly(SYMBOLS[code], start_ms)
+        anchor = _anchor_price(rows, start_ts)
+        if not rows or not anchor:
+            return None
+        legs.append((code, float(weight), rows, anchor))
+    if not legs:
+        return None
+    series = []
+    for point in history:
+        ts = _norm_ts(str(point.get("t") or ""))
+        ret = 0.0
+        if ts >= start_ts:
+            for _, weight, rows, anchor in legs:
+                px = _price_on_or_before(rows, ts) or anchor
+                ret += weight * (px / anchor - 1.0)
+        series.append({"t": point.get("t"), "ret": ret, "net_usdt": round(base * ret, 4),
+                       "value_usdt": round(base * (1.0 + ret), 4)})
+    last = series[-1]
+    return {
+        "start": start,
+        "weights": {code: round(w, 4) for code, w, _, _ in legs},
+        "ret": last["ret"],
+        "net_usdt": last["net_usdt"],
+        "history": series,
+    }

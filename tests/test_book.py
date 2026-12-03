@@ -517,6 +517,50 @@ class BookTests(unittest.TestCase):
         self.assertTrue(all(o["action"] == "skip" for o in small))
         self.assertEqual(min_equity(book["weights"], specs), 25.0)
 
+    def test_new_buy_releases_margin_from_small_reductions(self):
+        # 2026-12-03: XAU 를 새로 사는데 다른 슬리브 감액이 각각 밴드(5 USDT) 안이라 증거금이 비지 않아 거절됐다.
+        specs = {
+            SYMBOLS[c]: {
+                "step": 0.001,
+                "min_qty": 0.001,
+                "tick": 0.01,
+                "min_notional": 5.0,
+            }
+            for c in SLEEVE_ORDER
+        }
+        market = {
+            s: {"mark": 100.0, "bid": 99.99, "ask": 100.01, "quote_volume": 1e7}
+            for s in specs
+        }
+        weights = {c: 0.0 for c in SLEEVE_ORDER}
+        weights.update({"DRAM": 0.25, "ARTY": 0.25, "XBI": 0.25, "XAU": 0.25})
+        book = {"weights": weights, "sleeves": []}
+        # 기존 4종 각 0.21 (21 USDT) → 목표 20 USDT: 1 USDT 씩 감액(밴드 안), XAU 0 → 20 USDT 매수.
+        positions = {SYMBOLS[c]: 0.21 for c in ("DRAM", "ARTY", "XBI")}
+        orders = target_orders(book, 80, positions, 500, specs, market)
+        live = [o for o in orders if o["action"] == "order"]
+        self.assertEqual([o["symbol"] for o in live][-1], "XAUUSDT")
+        reduces = [o for o in live if o["reduceOnly"]]
+        self.assertEqual(len(reduces), 3)
+        self.assertTrue(all(o["side"] == "SELL" for o in reduces))
+        # 늘리는 주문이 없으면 밴드 안 감액은 그대로 건너뛴다.
+        weights["XAU"] = 0.0
+        quiet = target_orders(book, 80, positions, 500, specs, market)
+        self.assertTrue(all(o["action"] == "skip" for o in quiet))
+
+    def test_live_return_is_chain_linked_when_size_changes(self):
+        from engine.live_report import chain_returns
+
+        hist = [
+            {"t": "2026-12-01 10:00", "net": 0.0},
+            {"t": "2026-12-03 16:00", "net": 3.0},
+            {"t": "2026-12-04 10:00", "net": 13.0},
+        ]
+        bases = [{"t": "2026-12-01 09:00", "base": 100.0}, {"t": "2026-12-03 16:00", "base": 1000.0}]
+        cum = chain_returns(hist, bases)
+        # 100 기준 +3% 뒤, 1000 기준 +10 USDT = +1% → 1.03 × 1.01 − 1 (13% 로 부풀지 않는다)
+        self.assertAlmostEqual(cum[-1], 1.03 * 1.01 - 1.0, places=9)
+
     def test_sizing_base_respects_margin(self):
         # 지갑이 작으면 기준금액을 증거금 한도까지 낮춘다(히스토리는 유지).
         self.assertAlmostEqual(sizing_base(41.64, "", 2), 41.64 * 2 * 0.95, places=6)

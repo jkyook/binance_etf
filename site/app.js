@@ -519,9 +519,18 @@
         { name: "목표", color: colors.base },
         { name: "실제", color: colors.order }
       ]);
-      drawHBars(document.getElementById("liveBars"), live.rows.map(function (row) { return row.code; }), [
-        { name: "목표", color: colors.base, values: live.rows.map(function (row) { return row.target; }) },
-        { name: "실제", color: colors.order, values: live.rows.map(function (row) { return row.actual; }) }
+      // 현금 = 1 − 상품 비중 합(목표는 보통 0, 실제는 덜 체결·밴드로 남은 몫).
+      var sumOf = function (key) {
+        return live.rows.reduce(function (acc, row) { return acc + (Number(row[key]) || 0); }, 0);
+      };
+      var liveRows = live.rows.concat([{
+        code: "현금",
+        target: Math.max(0, 1 - sumOf("target")),
+        actual: Math.max(0, 1 - sumOf("actual"))
+      }]);
+      drawHBars(document.getElementById("liveBars"), liveRows.map(function (row) { return row.code; }), [
+        { name: "목표", color: colors.base, values: liveRows.map(function (row) { return row.target; }) },
+        { name: "실제", color: colors.order, values: liveRows.map(function (row) { return row.actual; }) }
       ], { signed: false, percent: true });
     } else {
       drawHBars(document.getElementById("liveBars"), [], [], { signed: false, percent: true });
@@ -1175,15 +1184,17 @@
       return usd(usdt, digits == null ? 2 : digits, true) + " USDT";
     }
     [
-      ["지금 투자", usd(p.gross_usdt, 2) + " USDT", pct(p.gross_pct, 0, false) + " 투자 중", ""],
-      ["손익", moneyLine(p.net_usdt, p.ret_base), "USDT", signCls(p.net_usdt != null ? p.net_usdt : p.ret_base)],
       ["수익률", pctFine(p.ret_base), "기준금액 대비", signCls(p.ret_base)],
-      ["계좌 잔고", usd(acc.wallet_usdt, 2) + " USDT", "주문가능 " + usd(acc.available, 2), ""]
+      ["손익", moneyLine(p.net_usdt, p.ret_base), "USDT", signCls(p.net_usdt != null ? p.net_usdt : p.ret_base)],
+      ["평가 잔고", usd(p.value_usdt != null ? p.value_usdt : (Number(book.base) || 0) + (Number(p.net_usdt) || 0), 2) + " USDT",
+        "기준 " + usd(book.base, 0) + " + 손익", signCls(p.net_usdt)],
+      ["투자금액", usd(p.gross_usdt, 2) + " USDT", pct(p.gross_pct, 0, false) + " 투자 중", ""]
     ].forEach(function (item) { kpis.appendChild(kpi(item[0], item[1], item[2], item[3])); });
     if (metricsHost) {
       [
         ["시작", book.start || "—"],
-        ["평가액", usd(p.value_usdt, 2) + " USDT"],
+        ["운용 기준금액", usd(book.base, 2) + " USDT"],
+        ["바이낸스 증거금", usd(acc.margin_balance, 2) + " USDT · 주문가능 " + usd(acc.available, 2)],
         ["평가손익", moneyLine(p.unrealized_usdt, p.unrealized)],
         ["실현손익", moneyLine(p.realized_usdt, p.realized)],
         ["보유비용", moneyLine(p.funding_usdt, p.funding)],
@@ -1253,11 +1264,13 @@
       return;
     }
     var peers = book.peers || [];
-    var liveRet = book.pnl.ret_base;
-    var liveNet = book.pnl.net_usdt;
+    // 비교: 운용 개시부터 같은 기준금액. DREAM 은 지금 보유 비중을 그때부터 유지했다고 가정한 값.
+    var cmp = book.compare || {};
+    var liveRet = cmp.ret != null ? cmp.ret : book.pnl.ret_base;
+    var liveNet = cmp.net_usdt != null ? cmp.net_usdt : book.pnl.net_usdt;
     var rows = [[
       cell("DREAM-ETF", { bold: true, cls: "name-emph" }),
-      cell("계좌현황", { bold: true }),
+      cell(cmp.ret != null ? "현재 비중 가정" : "계좌현황", { bold: true }),
       cell(liveNet == null ? "—" : usd(liveNet, 2, true) + " USDT", { bold: true }),
       cell(pctFine(liveRet), { bold: true }),
       cell("—", { bold: true })
@@ -1275,7 +1288,7 @@
     fillTable("peerTbl", ["코드", "상품", "손익", "수익률", "DREAM 대비"], rows, null, "peer-row");
     if (note) {
       note.textContent = peers.length
-        ? "운용개시(" + (book.start || "—") + ") 종가를 같은 기준금액으로 맞춰 비교합니다. 「DREAM 대비」는 상대 펀드 − DREAM입니다."
+        ? "운용 개시(" + (cmp.start || book.start || "—") + ")부터 같은 기준금액(" + usd(book.base, 0) + " USDT)으로 비교합니다. DREAM-ETF 는 실계좌가 중간에 규모·구성을 바꿔, 지금 보유 비중을 그때부터 그대로 들고 있었다고 가정한 값입니다(펀딩·수수료 제외). 「DREAM 대비」는 상대 펀드 − DREAM입니다."
         : "비교 ETF 가격을 아직 불러오지 못했습니다.";
     }
   }
@@ -1575,7 +1588,8 @@
     var orderSlices = sleeves.map(function (card) {
       return { name: card.code, weight: card.weight, color: SLEEVE_COLOR[card.code] };
     });
-    orderSlices.push({ name: "현금", weight: Math.max(0, 1 - (Number(meta.gross) || 0)), color: SLEEVE_COLOR.cash });
+    var orderSum = orderSlices.reduce(function (acc, s) { return acc + Math.max(0, Number(s.weight) || 0); }, 0);
+    orderSlices.push({ name: "현금", weight: Math.max(0, 1 - orderSum), color: SLEEVE_COLOR.cash });
     renderDonut("donutOrder", "legendOrder", orderSlices);
     var lb = data.live_book || {};
     document.getElementById("upd").textContent =
