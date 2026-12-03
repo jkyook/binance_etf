@@ -576,6 +576,19 @@ class BookTests(unittest.TestCase):
             last["realized"] + last["unrealized"] + last["funding"] - last["fee"], last["net"], places=12
         )
 
+    def test_index_continues_when_size_doubles(self):
+        from engine.live_report import index_levels
+
+        hist = [
+            {"t": "2026-12-01 10:00", "net": 0.0},
+            {"t": "2026-12-03 10:00", "net": 2.0},
+            {"t": "2026-12-04 22:00", "net": 22.0},
+        ]
+        bases = [{"t": "2026-12-01 09:00", "base": 100.0}, {"t": "2026-12-04 16:00", "base": 2000.0}]
+        levels = index_levels(hist, bases)
+        self.assertAlmostEqual(levels[1], 102.0, places=9)  # 규모를 늘려도 과거 값 그대로
+        self.assertAlmostEqual(levels[2], 102.0 * 1.01, places=9)  # 그 뒤 +20 / 2000 = +1%
+
     def test_sizing_base_respects_margin(self):
         # 지갑이 작으면 기준금액을 증거금 한도까지 낮춘다(히스토리는 유지).
         self.assertAlmostEqual(sizing_base(41.64, "", 2), 41.64 * 2 * 0.95, places=6)

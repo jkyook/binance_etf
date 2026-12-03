@@ -133,6 +133,32 @@ def scaled_returns(
     return out
 
 
+def index_levels(history: List[Dict[str, Any]], bases: List[Dict[str, Any]]) -> List[float]:
+    """기준지수(운용 개시 = 100). 구간 손익 ÷ 그 구간 운용 기준금액을 곱해 잇는 시간가중 수익률.
+
+    운용 규모를 늘리거나 줄여도 값이 끊기지 않고, 과거 값이 소급해 바뀌지 않는다.
+    """
+    marks = sorted((str(b["t"]), float(b["base"])) for b in bases if float(b.get("base") or 0) > 0)
+
+    def base_at(when: str) -> float:
+        out = marks[0][1] if marks else 0.0
+        for at, value in marks:
+            if at <= when:
+                out = value
+        return out
+
+    level, prev = 100.0, 0.0
+    out: List[float] = []
+    for row in history:
+        net = float(row.get("net") or 0.0)
+        den = base_at(str(row["t"]))
+        if den > 0:
+            level *= 1.0 + (net - prev) / den
+        prev = net
+        out.append(level)
+    return out
+
+
 def chain_returns(history: List[Dict[str, Any]], bases: List[Dict[str, Any]]) -> List[float]:
     return [row["net"] for row in scaled_returns(history, bases)]
 
@@ -194,6 +220,19 @@ def daily_metrics(history: List[Dict[str, Any]], base: float, rets_cum: Optional
     if len(rets) >= 30:
         out["cagr"] = values[-1] ** (365.0 / len(rets)) - 1.0
     return out
+
+
+def _index_block(history: List[Dict[str, Any]], bases: List[Dict[str, Any]]) -> Dict[str, Any]:
+    levels = index_levels(history, bases)
+    rets = [level / 100.0 - 1.0 for level in levels]
+    return {
+        "start": history[0]["t"] if history else None,
+        "value": levels[-1] if levels else 100.0,
+        "ret": rets[-1] if rets else 0.0,
+        "metrics": daily_metrics(history, 1.0, rets),
+        "history": [{"t": row["t"], "v": round(level, 4)} for row, level in zip(history, levels)],
+        "bases": bases,
+    }
 
 
 def build(client: Binance, state: Dict[str, Any]) -> Dict[str, Any]:
@@ -338,6 +377,21 @@ def build(client: Binance, state: Dict[str, Any]) -> Dict[str, Any]:
         "positions": positions,
         "fills": list(reversed(fills)),
         "metrics": daily_metrics(state["history"], base, chain),
+        # 두 층 표시(2026-12-03 검토): 기준지수 = 전략 성과(%), actual = 바이낸스 실제 금액. 환산 금액 없음.
+        "index": _index_block(state["history"], bases),
+        "actual": {
+            "base": base,
+            "net": net,
+            "realized": realized,
+            "unrealized": unrealized,
+            "funding": funding,
+            "fee": fee,
+            "gross": gross,
+            "invested_pct": gross / base if base else 0.0,
+            "turnover": turnover,
+            "n_fills": len(trades),
+            "history": [{"t": row["t"], "net": row["net"], "gross": row.get("gross")} for row in state["history"]],
+        },
         "bases": state.get("bases") or [],
         # 비교(SPY·QQQ·AOR) 시작: 운용 규모를 마지막으로 바꾼 시점. 바꾼 적 없으면 운용 개시.
         "cmp_start": (state.get("bases") or [{}])[-1].get("t") if len(state.get("bases") or []) > 1 else _kst(start_ms),
@@ -562,7 +616,21 @@ def _public_fills(
     day_cache: Dict[str, Dict[str, Any]] = {}
     sleeve_cache: Dict[str, Dict[str, Dict[str, Any]]] = {}
     out: List[Dict[str, Any]] = []
+    # 체결 금액도 계좌현황과 같이 "처음부터 지금 규모" 환산: 실제 금액 × 현재 기준금액 ÷ 체결 당시 기준금액.
+    marks = sorted(
+        (str(b["t"]), float(b["base"])) for b in report.get("bases") or [] if float(b.get("base") or 0) > 0
+    )
+
+    def base_then(when: str) -> float:
+        out_base = marks[0][1] if marks else base
+        for at, value in marks:
+            if at <= when:
+                out_base = value
+        return out_base or base
+
     for row in report.get("fills") or []:
+        then = base_then(str(row.get("time") or ""))
+        scale = (base / then) if then else 1.0
         day = str(row.get("time") or "")[:10]
         if day not in day_cache:
             day_cache[day] = _load_live_day(day)
@@ -580,14 +648,16 @@ def _public_fills(
                 "side": row.get("side"),
                 "qty": money(row.get("qty")),
                 "price": row.get("price"),
-                "quote": money(row.get("quote")),
-                "weight": of_base(row.get("quote")),
-                "fee": money(row.get("fee")),
+                "quote": money(_f(row.get("quote")) * scale),
+                "quote_actual": money(row.get("quote")),
+                "base_then": money(then),
+                "weight": _ratio(_f(row.get("quote")), then),
+                "fee": money(_f(row.get("fee")) * scale),
                 "fee_bp": (_f(row.get("fee")) / _f(row.get("quote")) * 1e4)
                 if _f(row.get("quote")) > 0
                 else None,
-                "realized": of_base(row.get("realized")),
-                "realized_usdt": money(row.get("realized")),
+                "realized": _ratio(_f(row.get("realized")), then),
+                "realized_usdt": money(_f(row.get("realized")) * scale),
                 "maker": row.get("maker"),
                 "why": _fill_why(row, order, sleeve),
                 "target_qty": order.get("target_qty"),
@@ -595,6 +665,34 @@ def _public_fills(
                 "reason_code": order.get("reason_code") or "",
             }
         )
+    return _merge_fills(out)
+
+
+def _merge_fills(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """같은 분·같은 상품·같은 방향으로 쪼개져 체결된 건은 한 건으로 합친다(수량·금액·수수료 합, 가격은 가중평균)."""
+    merged: Dict[Tuple[str, str, str], Dict[str, Any]] = {}
+    order: List[Tuple[str, str, str]] = []
+    for row in rows:
+        key = (str(row.get("time") or ""), str(row.get("code") or ""), str(row.get("side") or ""))
+        if key not in merged:
+            merged[key] = dict(row)
+            merged[key]["n_fills"] = 1
+            order.append(key)
+            continue
+        acc = merged[key]
+        for field in ("qty", "quote", "quote_actual", "fee", "realized_usdt", "weight", "realized"):
+            if row.get(field) is not None:
+                acc[field] = round((acc.get(field) or 0.0) + float(row[field]), 6)
+        acc["n_fills"] += 1
+        if acc.get("qty"):
+            acc["price"] = (acc.get("quote_actual") or 0.0) / acc["qty"]
+        acc["maker"] = bool(acc.get("maker")) and bool(row.get("maker"))
+    out = [merged[key] for key in order]
+    for row in out:
+        quote = _f(row.get("quote_actual") or row.get("quote"))
+        row["fee_bp"] = (_f(row.get("fee")) / _f(row.get("quote")) * 1e4) if _f(row.get("quote")) > 0 else None
+        if quote <= 0:
+            row["fee_bp"] = None
     return out
 
 
@@ -717,6 +815,34 @@ def public_view(report: Dict[str, Any]) -> Dict[str, Any]:
     except Exception as exc:  # 네트워크 실패 시에도 실계좌는 공개
         print("peer 비교 생략:", repr(exc)[:160])
         view["peers"] = report.get("peers") or []
+    idx = report.get("index") or {}
+    view["index"] = {
+        "start": idx.get("start"),
+        "value": idx.get("value"),
+        "ret": idx.get("ret"),
+        "metrics": idx.get("metrics") or {},
+        "history": idx.get("history") or [],
+        "bases": [{"t": b.get("t"), "base": money(b.get("base"))} for b in idx.get("bases") or []],
+        # 비교 ETF 도 운용 개시 = 100 지수로
+        "peers": [
+            {
+                "code": peer.get("code"),
+                "name": peer.get("name"),
+                "color": peer.get("color"),
+                "value": 100.0 * (1.0 + (peer.get("ret") or 0.0)),
+                "ret": peer.get("ret"),
+                "history": [round(100.0 * (1.0 + (row.get("ret") or 0.0)), 4) for row in peer.get("history") or []],
+            }
+            for peer in view.get("peers") or []
+        ],
+    }
+    act = report.get("actual") or {}
+    view["actual"] = {
+        **{k: money(act.get(k)) for k in ("base", "net", "realized", "unrealized", "funding", "fee", "gross", "turnover")},
+        "invested_pct": act.get("invested_pct"),
+        "n_fills": act.get("n_fills"),
+        "history": [{"t": row["t"], "net": money(row.get("net"))} for row in act.get("history") or []],
+    }
     return view
 
 

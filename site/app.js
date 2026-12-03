@@ -848,7 +848,7 @@
       ["언제", fill.time || "—"],
       ["무엇", fill.code || "—"],
       ["어떻게", sideLabel],
-      ["얼마", fill.quote == null ? "—" : usd(fill.quote, 2) + " USDT"]
+      ["얼마", fillAmount(fill, true)]
     ];
     var dl = el("dl", "why-meta");
     meta.forEach(function (pair) {
@@ -866,6 +866,18 @@
       section.appendChild(el("p", "why-text", para));
     });
     host.appendChild(section);
+  }
+
+  // 체결 금액: 현재 운용 규모 환산(계좌현황과 같은 기준). 환산이 실제와 다르면 실제 금액을 덧붙인다.
+  function fillAmount(fill, long) {
+    if (fill && fill.quote_actual != null) return usd(fill.quote_actual, 2) + " USDT";
+    if (fill == null || fill.quote == null) return "—";
+    var text = usd(fill.quote, 2) + " USDT";
+    var actual = fill.quote_actual;
+    if (actual != null && Math.abs(Number(actual) - Number(fill.quote)) >= 0.01) {
+      text += long ? " (실제 " + usd(actual, 2) + " USDT · 당시 규모 " + usd(fill.base_then, 0) + ")" : " (실제 " + usd(actual, 2) + ")";
+    }
+    return text;
   }
 
   function showTradeWhy(fillOrList) {
@@ -911,8 +923,10 @@
         btn.className = "trade-mark " + (isBuy ? "buy" : "sell");
         btn.style.left = x + "px";
         btn.style.top = (y + yOffset) + "px";
-        btn.textContent = isBuy ? "▲" + (list.length > 1 ? list.length : "") : "▼" + (list.length > 1 ? list.length : "");
-        btn.title = (isBuy ? "매수" : "매도") + " " + list.length + "건 · 클릭하면 변경 사유";
+        // 같은 시각 같은 방향은 화살표 하나. 상품은 코인별로 합쳐진 상태(서버에서 쪼개진 체결 병합).
+        var codes = list.map(function (f) { return f.code; }).filter(function (c, i, arr) { return arr.indexOf(c) === i; });
+        btn.textContent = (isBuy ? "▲" : "▼") + (codes.length > 1 ? codes.length : "");
+        btn.title = (isBuy ? "매수 " : "매도 ") + codes.join("·") + " · 클릭하면 변경 사유";
         btn.setAttribute("aria-label", btn.title);
         btn.addEventListener("click", function (ev) {
           ev.stopPropagation();
@@ -925,7 +939,25 @@
     });
   }
 
+  // 두 층 표시: 그래프·성과·비교는 기준지수(운용 개시 = 100), 금액은 바이낸스 실제 값.
+  function indexView(book) {
+    if (!book || !book.index || !(book.index.history || []).length) return book;
+    var idx = book.index;
+    var peers = (idx.peers || []).map(function (peer) {
+      return {
+        code: peer.code, name: peer.name, color: peer.color,
+        history: (peer.history || []).map(function (v) { return { ret: Number(v) / 100 - 1 }; })
+      };
+    });
+    var copy = {};
+    Object.keys(book).forEach(function (k) { copy[k] = book[k]; });
+    copy.history = idx.history.map(function (row) { return { t: row.t, ret: Number(row.v) / 100 - 1 }; });
+    copy.peers = peers;
+    return copy;
+  }
+
   function drawBookChart(book, hoverIndex) {
+    book = indexView(book);
     var canvas = document.getElementById("bookChart");
     if (!canvas) return;
     var view = setupCanvas(canvas);
@@ -1144,15 +1176,15 @@
             lines.push(series.code + "  " + usd(v, 2) + " USDT");
           });
         } else {
-          lines.push("DREAM-ETF  " + pctFine(values[i]));
+          lines.push("DREAM-ETF  지수 " + (100 * (1 + values[i])).toFixed(2) + " (" + pctFine(values[i]) + ")");
           peerSeries.forEach(function (series) {
             var v = series.values[i];
-            if (isFinite(v)) lines.push(series.code + "  " + pctFine(v));
+            if (isFinite(v)) lines.push(series.code + "  지수 " + (100 * (1 + v)).toFixed(2) + " (" + pctFine(v) + ")");
           });
         }
         (fillsByIndex[i] || []).forEach(function (fill) {
           var side = String(fill.side || "").toUpperCase() === "BUY" ? "매수 ▲" : "매도 ▼";
-          var amt = fill.quote != null ? usd(fill.quote, 2) + " USDT" : "";
+          var amt = fill.quote != null ? fillAmount(fill, true) : "";
           lines.push(side + " " + (fill.code || "") + (amt ? "  " + amt : ""));
         });
         return lines.join("\n");
@@ -1183,24 +1215,27 @@
       if (usdt == null) return pctFine(ratio);
       return usd(usdt, digits == null ? 2 : digits, true) + " USDT";
     }
+    var ix = book.index || {};
+    var ac = book.actual || {};
+    var ixRet = ix.ret != null ? ix.ret : p.ret_base;
+    var acNet = ac.net != null ? ac.net : p.net_actual_usdt;
+    var acBase = ac.base != null ? ac.base : book.base;
     [
-      ["수익률", pctFine(p.ret_base), "처음부터 " + usd(book.base, 0) + " USDT 운용 가정", signCls(p.ret_base)],
-      ["손익", moneyLine(p.net_usdt, p.ret_base),
-        p.net_actual_usdt != null ? "실제 계좌 " + usd(p.net_actual_usdt, 2, true) + " USDT" : "USDT",
-        signCls(p.net_usdt != null ? p.net_usdt : p.ret_base)],
-      ["평가 잔고", usd(p.value_usdt != null ? p.value_usdt : (Number(book.base) || 0) + (Number(p.net_usdt) || 0), 2) + " USDT",
-        "기준 " + usd(book.base, 0) + " + 손익", signCls(p.net_usdt)],
-      ["투자금액", usd(p.gross_usdt, 2) + " USDT", pct(p.gross_pct, 0, false) + " 투자 중", ""]
+      ["수익률", pctFine(ixRet), "기준지수 " + (ix.value != null ? Number(ix.value).toFixed(2) : "—") + " (개시 = 100)", signCls(ixRet)],
+      ["손익", usd(acNet, 2, true) + " USDT", "실제 계좌 누적", signCls(acNet)],
+      ["평가 잔고", usd((Number(acBase) || 0) + (Number(acNet) || 0), 2) + " USDT", "운용 규모 " + usd(acBase, 0) + " + 실제 손익", signCls(acNet)],
+      ["투자금액", usd(ac.gross != null ? ac.gross : p.gross_usdt, 2) + " USDT",
+        pct(ac.invested_pct != null ? ac.invested_pct : p.gross_pct, 0, false) + " 투자 중", ""]
     ].forEach(function (item) { kpis.appendChild(kpi(item[0], item[1], item[2], item[3])); });
     if (metricsHost) {
       [
         ["시작", book.start || "—"],
         ["운용 기준금액", usd(book.base, 2) + " USDT"],
         ["바이낸스 증거금", usd(acc.margin_balance, 2) + " USDT · 주문가능 " + usd(acc.available, 2)],
-        ["평가손익", moneyLine(p.unrealized_usdt, p.unrealized)],
-        ["실현손익", moneyLine(p.realized_usdt, p.realized)],
-        ["보유비용", moneyLine(p.funding_usdt, p.funding)],
-        ["수수료", moneyLine(p.fee_usdt == null ? null : -Math.abs(p.fee_usdt), p.fee)],
+        ["평가손익(실제)", ac.unrealized != null ? usd(ac.unrealized, 2, true) + " USDT" : moneyLine(p.unrealized_usdt, p.unrealized)],
+        ["실현손익(실제)", ac.realized != null ? usd(ac.realized, 2, true) + " USDT" : moneyLine(p.realized_usdt, p.realized)],
+        ["보유비용(실제)", ac.funding != null ? usd(ac.funding, 4, true) + " USDT" : moneyLine(p.funding_usdt, p.funding)],
+        ["수수료(실제)", ac.fee != null ? usd(-Math.abs(ac.fee), 4, true) + " USDT" : moneyLine(p.fee_usdt == null ? null : -Math.abs(p.fee_usdt), p.fee)],
         ["체결", (p.n_fills || 0) + "건 · " + usd(p.turnover_usdt, 0) + " USDT"]
       ].forEach(function (item) {
         var cell = el("div");
@@ -1238,7 +1273,7 @@
       pct(1, 0, false),
       hasUpnl ? (usd(sumUpnl, 2, true) + " USDT") : "—"
     ]);
-    fillTable("fillTbl", ["시각", "상품", "매수/매도", "금액", "사유"], (book.fills || []).map(function (row) {
+    fillTable("fillTbl", ["시각", "상품", "매수/매도", "금액(실제)", "사유"], (book.fills || []).map(function (row) {
       var whyBtn = document.createElement("button");
       whyBtn.type = "button";
       whyBtn.className = "fill-why-btn";
@@ -1250,7 +1285,7 @@
       });
       return [
         row.time, row.code, row.side === "BUY" ? "매수" : "매도",
-        row.quote == null ? "—" : usd(row.quote, 2) + " USDT",
+        fillAmount(row, false),
         whyBtn
       ];
     }));
@@ -1265,15 +1300,13 @@
       if (note) note.textContent = "";
       return;
     }
-    var peers = book.peers || [];
-    // 비교: 운용 개시부터 같은 기준금액. DREAM 은 지금 보유 비중을 그때부터 유지했다고 가정한 값.
-    var cmp = book.compare || {};
-    var liveRet = cmp.ret != null ? cmp.ret : book.pnl.ret_base;
-    var liveNet = cmp.net_usdt != null ? cmp.net_usdt : book.pnl.net_usdt;
+    var ix = book.index || {};
+    var peers = ix.peers || [];
+    var liveRet = ix.ret != null ? ix.ret : book.pnl.ret_base;
     var rows = [[
       cell("DREAM-ETF", { bold: true, cls: "name-emph" }),
-      cell(cmp.ret != null ? "현재 비중 가정" : "계좌현황", { bold: true }),
-      cell(liveNet == null ? "—" : usd(liveNet, 2, true) + " USDT", { bold: true }),
+      cell("기준지수", { bold: true }),
+      cell(ix.value != null ? Number(ix.value).toFixed(2) : "—", { bold: true }),
       cell(pctFine(liveRet), { bold: true }),
       cell("—", { bold: true })
     ]].concat(peers.map(function (peer) {
@@ -1282,15 +1315,15 @@
       return [
         peer.code,
         peer.name || peer.code,
-        peer.net_usdt == null ? "—" : usd(peer.net_usdt, 2, true) + " USDT",
+        peer.value != null ? Number(peer.value).toFixed(2) : "—",
         pctFine(peer.ret),
         gap == null ? "—" : pctFine(gap)
       ];
     }));
-    fillTable("peerTbl", ["코드", "상품", "손익", "수익률", "DREAM 대비"], rows, null, "peer-row");
+    fillTable("peerTbl", ["코드", "상품", "지수", "수익률", "DREAM 대비"], rows, null, "peer-row");
     if (note) {
       note.textContent = peers.length
-        ? "운용 개시(" + (cmp.start || book.start || "—") + ")부터 같은 기준금액(" + usd(book.base, 0) + " USDT)으로 비교합니다. DREAM-ETF 는 실계좌가 중간에 규모·구성을 바꿔, 지금 보유 비중을 그때부터 그대로 들고 있었다고 가정한 값입니다(펀딩·수수료 제외). 「DREAM 대비」는 상대 펀드 − DREAM입니다."
+        ? "운용 개시(" + (ix.start || book.start || "—") + ") = 100 으로 맞춘 지수 비교입니다. DREAM-ETF 기준지수는 구간마다 손익을 그때 운용 규모로 나눠 이어 붙인 수익률(펀딩·수수료 포함)이라 운용 규모를 바꿔도 끊기지 않습니다. 「DREAM 대비」는 상대 펀드 − DREAM입니다."
         : "비교 ETF 가격을 아직 불러오지 못했습니다.";
     }
   }
@@ -1308,15 +1341,16 @@
       if (note) note.textContent = "실계좌 기록이 쌓이면 성과 지표가 표시됩니다.";
       return;
     }
-    var m = book.metrics || {};
+    var m = (book.index && book.index.metrics) || book.metrics || {};
     var p = book.pnl || {};
+    var ac = book.actual || {};
     var nd = m.n_days || 0;
     function later(v, need, fmt) { return v == null ? "아직 (" + nd + "/" + need + "일)" : fmt(v); }
     function n2(v) { return v == null ? "—" : Number(v).toFixed(2); }
     if (asof) asof.textContent = (nd ? nd + "일 집계" : "") + (m.start ? " · " + m.start + "~" : "");
     [
-      ["손익", usd(p.net_usdt, 2, true) + " USDT", "누적 · " + usd(book.base, 0) + " USDT 가정", signCls(p.net_usdt != null ? p.net_usdt : p.ret_base)],
-      ["수익률", pctFine(m.cum != null ? m.cum : p.ret_base), "처음부터 " + usd(book.base, 0) + " USDT 가정", signCls(m.cum != null ? m.cum : p.ret_base)],
+      ["수익률", pctFine(m.cum), "기준지수 · 개시 = 100", signCls(m.cum)],
+      ["손익", usd(ac.net, 2, true) + " USDT", "실제 계좌 누적", signCls(ac.net)],
       ["최악 손실", pct(m.maxdd, 2), "고점 대비", signCls(m.maxdd)],
       ["샤프", later(m.sharpe, 20, n2), "연환산 · 무위험 0%", ""]
     ].forEach(function (item) { kpis.appendChild(kpi(item[0], item[1], item[2], item[3])); });
@@ -1328,8 +1362,8 @@
       ["승률", m.win_rate == null ? "—" : pct(m.win_rate, 0, false)],
       ["최고 일", m.best == null ? "—" : pctFine(m.best)],
       ["최저 일", m.worst == null ? "—" : pctFine(m.worst)],
-      ["보유비용", p.funding_usdt == null ? "—" : usd(p.funding_usdt, 4, true) + " USDT"],
-      ["수수료", p.fee_usdt == null ? "—" : usd(-Math.abs(p.fee_usdt), 4, true) + " USDT"]
+      ["보유비용(실제)", ac.funding == null ? "—" : usd(ac.funding, 4, true) + " USDT"],
+      ["수수료(실제)", ac.fee == null ? "—" : usd(-Math.abs(ac.fee), 4, true) + " USDT"]
     ].forEach(function (item) {
       var cell = el("div");
       cell.appendChild(el("div", "k", item[0]));
