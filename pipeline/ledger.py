@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List
 
-from pipeline.config import FEE_ONE_WAY, REBALANCE_BAND, SLEEVE_ORDER
+from pipeline.config import FEE_ONE_WAY, REBALANCE_BAND, TRADE_ORDER as SLEEVE_ORDER
 
 
 def new_ledger(start_equity: float = 10000.0) -> Dict[str, Any]:

@@ -5,6 +5,7 @@
 2. 가감: 사이트 전망 배수(0.4~1.6) × 펀딩 배수(0~1.2). 합쳐서 0~1.6.
 3. 구성: 가감 뒤 합 100%로 다시 나눈 여섯 상품의 섞는 비율.
 4. 주문: 목표 비중을 그대로 쓴다(총노출·종목·변동성 축소 한도 해제). 과거 성과 곡선은 이어서 기록.
+5. 조건부 시장 헤지(2026-12-05~): SPY 10개월 수익 < 0 이면 주식 4종 비중 합만큼 SPYUSDT 숏(market_hedge).
 
 규칙 자체(1·4단계)는 backtest.walk_forward 로 1999년부터 매달 검증한다.
 세부 계산은 signals / risk / backtest / factsheet / ledger 모듈에 있고,
@@ -15,6 +16,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
+from pipeline import market_hedge
 from pipeline.backtest import walk_forward
 from pipeline.config import (
     CORR,
@@ -25,6 +27,7 @@ from pipeline.config import (
     KELLY,
     KST,
     LOOKBACK_MONTHS,
+    MARKET_HEDGE,
     MAX_WEIGHT,
     PAGES,
     PRIOR_HAIRCUT,
@@ -141,6 +144,7 @@ def build_book(
     proxy: Optional[Dict[str, Any]] = None,
     track: Optional[Dict[str, Any]] = None,
     review: Optional[Dict[str, Any]] = None,
+    market: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     by_code = (track or {}).get("by_code") or {}
     prepared = [
@@ -302,6 +306,11 @@ def build_book(
         for code in SLEEVE_ORDER
     }
     weights = scale_weights(mix, vols, corr)
+    hedge_info = market_hedge.decide(market, weights, asof)
+    weights[MARKET_HEDGE] = hedge_info["weight"]
+    hedge_info["funding_ann"] = num((marks.get(MARKET_HEDGE) or {}).get("funding_ann"))
+    if hedge_info["funding_ann"] is not None:
+        funding[MARKET_HEDGE] = hedge_info["funding_ann"]
     naive = scale_weights(naive_raw, vols, corr)
     for card in cards:
         card["mix_weight"] = mix[card["code"]]
@@ -315,13 +324,19 @@ def build_book(
     mix_vol = port_vol(mix, vols, corr)
     mu_raw_map = {card["code"]: card["mu_raw"] for card in cards}
     mu_map = {card["code"]: card["mu"] for card in cards}
-    wf = walk_forward(returns, funding) if returns else None
+    spy_rets = market_hedge.monthly_returns(market, returns["ends"]) if returns else None
+    wf = walk_forward(returns, funding, hedge=spy_rets) if returns else None
+    if wf:
+        hedge_info["backtest_share"] = wf.get("market_hedge_share")
+        hedge_info["backtest_avg"] = wf.get("market_hedge_avg")
     factsheet = build_factsheet(
         wf, mix, weights, mu_raw_map, mu_map, funding, mix_vol, pvol
     )
-    factsheet["proxy"] = _proxy_check(proxy, sleeves, funding, factsheet.get("path"))
+    factsheet["proxy"] = _proxy_check(proxy, sleeves, funding, factsheet.get("path"), market)
     order_book = factsheet["books"]["order"]
     stance, headline, summary = _stance(gross, cards, base_info)
+    if gross >= 0.02:
+        summary += " " + hedge_info["note"]
     return {
         "meta": {
             "book": "dream-etf",
@@ -344,8 +359,10 @@ def build_book(
             "max_weight": MAX_WEIGHT,
             "fee_one_way": FEE_ONE_WAY,
             "band": REBALANCE_BAND,
+            "market_hedge": hedge_info["weight"],
         },
         "weights": weights,
+        "market_hedge": hedge_info,
         "naive_weights": naive,
         "sleeves": cards,
         "rules": RULES,
@@ -406,11 +423,13 @@ def _proxy_check(
     sleeves: Dict[str, Dict[str, Any]],
     funding: Dict[str, float],
     path: Optional[Dict[str, Any]],
+    market: Optional[Dict[str, Any]] = None,
 ) -> Optional[Dict[str, Any]]:
     """같은 규칙을 실제 지수(생존편향 없음)에 돌린 결과. 본 검증 경로에 선도 얹는다."""
     psl = proxy_sleeves(proxy, sleeves)
     returns = monthly_returns(psl) if psl else None
-    wf = walk_forward(returns, funding) if returns else None
+    spy_rets = market_hedge.monthly_returns(market, returns["ends"]) if returns else None
+    wf = walk_forward(returns, funding, hedge=spy_rets) if returns else None
     if not wf:
         return None
     ends = wf["ends"]
@@ -447,13 +466,14 @@ def _proxy_check(
 
 
 RULES = [
-    "거래 대상은 바이낸스 선물 DRAM·ARTY·XBI·XLE·XAU(금)·TMF 여섯 상품뿐입니다. 가격이 내릴 것을 가정한 숏 주문은 하지 않습니다. XLE는 2026-12-01, XAU는 2026-12-03에 추가했습니다. 금은 주식과 거의 따로 움직이는 분산 상품으로, TMF 같은 상관 조건 없이 다른 상품과 같은 위험 예산을 받고 펀딩 비용만큼 줄어듭니다.",
+    "거래 대상은 바이낸스 선물 DRAM·ARTY·XBI·XLE·XAU(금)·TMF 여섯 상품과, 시장 헤지용 SPY(S&P500) 숏뿐입니다. 여섯 상품은 롱만 하고 숏하지 않습니다. XLE는 2026-12-01, XAU는 2026-12-03에 추가했습니다. 금은 주식과 거의 따로 움직이는 분산 상품으로, TMF 같은 상관 조건 없이 다른 상품과 같은 위험 예산을 받고 펀딩 비용만큼 줄어듭니다.",
     "기본 비중은 최근 3년 월간 수익의 흔들림과 ‘같이 움직이는 정도’를 보고, 위험이 비슷해지도록 나눕니다. 매일 다시 계산합니다.",
     "TMF는 주식이 빠질 때 오르는 보험 상품입니다. 최근 3년 주식과 반대로 움직일수록(상관 −0.2 이하) 보험 비중을 키우고, 같이 움직이면(상관 +0.1 이상) 담지 않습니다. 그 사이는 비례합니다.",
     "각 분석 사이트의 전망은 비중을 0.4~1.6배 사이에서만 늘리거나 줄입니다. 얼마나 반영할지는 기록 검증으로 정합니다: 과거 재현(백테스트) 예측력이 0 이하면 조정을 절반으로, 실전 기록(사이트가 실제로 낸 전망을 1주~1년 뒤 채점)이 쌓이기 전(1개월 겹치지 않는 표본 20개 미만)에는 반영 비율을 한 번 더 절반으로 줄입니다. 실전 80% 구간 적중이 55% 미만·97% 초과면 절반, 실전 방향 적중이 45% 미만이면 0입니다.",
     "매일 15:00 별도의 독립 종합 판단이 여섯 사이트 분석을 비판적으로 검토합니다(기록 검증, 내적 일관성, 핵심 주장 사실 확인, 사이트 간 충돌). 판단은 상품별 배수(0.6~1.3)만 내고 비중을 직접 정하지 않습니다. 판단 자체의 실전 기록이 12일 쌓이기 전에는 배수의 절반만, 그 뒤에는 순위 IC가 0 이하면 반영하지 않습니다.",
     "선물을 들고 내는 보유비용(펀딩)이 크면 비중을 줄입니다(조정 배수 0~1.2). 전망 조정과 비용 조정을 합쳐 1.6배를 넘기지 않습니다. (가정 수익÷위험 %.1f 기준)"
     % PRIOR_SHARPE,
+    "시장 헤지: 직전 달 말 기준 SPY 10개월 수익이 마이너스(미국장 하락 추세)면 주식 4종(DRAM·ARTY·XBI·XLE) 비중 합만큼 SPY를 숏하고, 플러스면 끕니다. 2003~2026년 검증에서 수익은 거의 같고(연 17.5%→17.4%) 최대 낙폭이 −27.7%→−21.9%로 줄었습니다. 효과는 2008년 같은 큰 하락장에 몰려 있어 평소에는 꺼져 있습니다. 개별 상품을 숏하는 방식은 검증에서 오히려 나빠 쓰지 않습니다.",
     "조정이 끝난 목표 비중을 그대로 주문합니다. 총노출·종목·연 흔들림 축소 한도는 해제되어 있습니다(2026-12-01~). 이전 운용 기록·손익 곡선은 이어서 표시합니다.",
     "목표와 지금 보유의 차이가 아주 작으면(지갑의 1%p 또는 최소 주문 금액 미만) 거래하지 않습니다. 목표가 0이면 항상 닫습니다.",
     "호가 간격이 너무 넓거나(30bp 초과), 선물 가격과 ETF 가격 차이가 5%를 넘거나, 주문이 하루 거래대금의 5%를 넘으면 그 주문은 건너뜁니다.",

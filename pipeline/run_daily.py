@@ -23,6 +23,7 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 from pipeline.proxy import load_proxy  # noqa: E402
+from pipeline import market_hedge  # noqa: E402
 from pipeline.review import load_review  # noqa: E402
 from pipeline.track import build_track  # noqa: E402
 from pipeline.book import (  # noqa: E402
@@ -35,7 +36,7 @@ from pipeline.book import (  # noqa: E402
     new_ledger,
     today_kst,
 )
-from pipeline.config import HISTORY_START  # noqa: E402
+from pipeline.config import HISTORY_START, TRADE_ORDER  # noqa: E402
 from pipeline.signals import funding_estimate  # noqa: E402
 
 FUNDING_DAYS = 30
@@ -234,7 +235,7 @@ def fetch_marks(asof: str, offline: bool) -> Dict[str, Dict[str, Any]]:
     intervals = _funding_intervals()
     since = int((time.time() - FUNDING_DAYS * 86400) * 1000)
     marks: Dict[str, Dict[str, Any]] = {}
-    for code in SLEEVE_ORDER:
+    for code in TRADE_ORDER:
         symbol = SYMBOLS[code]
         try:
             premium = _get(FAPI + "/fapi/v1/premiumIndex?symbol=" + symbol)
@@ -339,13 +340,14 @@ def run(offline: bool) -> Dict[str, Any]:
         proxy=load_proxy(offline),
         track=build_track(offline),
         review=load_review(asof),
+        market=market_hedge.load_levels(offline),
     )
     mark_prices = {
         code: float((marks.get(code) or {}).get("mark") or 0)
         or float(
-            next(c["etf_price"] for c in book["sleeves"] if c["code"] == code) or 0
+            next((c["etf_price"] for c in book["sleeves"] if c["code"] == code), 0) or 0
         )
-        for code in SLEEVE_ORDER
+        for code in TRADE_ORDER
     }
     ledger = load_ledger()
     apply_mark(ledger, asof, book["weights"], mark_prices, book["meta"]["stance"])

@@ -2,12 +2,21 @@
 
 사이트 전망은 과거 기록이 없어 넣지 않는다. 검증하는 것은 위험균등·TMF 조건·한도·비용이다.
 펀딩은 오늘 추정치를 과거 전 기간에 적용한 스트레스 값이다.
+hedge(SPY 월수익)를 주면 조건부 시장 헤지(직전 10개월 SPY 수익 < 0 이면 주식 비중만큼 숏)를 주문 경로에 더한다.
 """
 from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
 
-from pipeline.config import EQUITY_SLEEVES, FEE_ONE_WAY, LOOKBACK_MONTHS, SLEEVE_ORDER
+from pipeline.config import (
+    EQUITY_SLEEVES,
+    FEE_ONE_WAY,
+    LOOKBACK_MONTHS,
+    MARKET_HEDGE,
+    MARKET_HEDGE_LOOKBACK,
+    MARKET_HEDGE_RATIO,
+    SLEEVE_ORDER,
+)
 from pipeline.risk import base_allocation, port_vol, scale_weights, window_stats
 
 
@@ -15,6 +24,7 @@ def walk_forward(
     returns: Dict[str, Any],
     funding: Optional[Dict[str, float]] = None,
     look: int = LOOKBACK_MONTHS,
+    hedge: Optional[List[Optional[float]]] = None,
 ) -> Optional[Dict[str, Any]]:
     simple = returns["simple"]
     ends = returns["ends"]
@@ -29,18 +39,37 @@ def walk_forward(
     hedge_on: List[bool] = []
     tmf_weight: List[float] = []
     held = {code: 0.0 for code in SLEEVE_ORDER}
+    held_hedge = 0.0
+    hedge_w: List[float] = []
     turnover = 0.0
     for index in range(look, len(ends)):
         stats = window_stats(simple, index, look)
         base = base_allocation(stats["vol"], stats["corr"], stats["hedge_corr"])
         target = scale_weights(base["weights"], stats["vol"], stats["corr"])
-        trade = sum(abs(target[code] - held[code]) for code in SLEEVE_ORDER)
+        short = 0.0
+        hedge_ret = 0.0
+        if hedge is not None and hedge[index] is not None:
+            window = hedge[max(0, index - MARKET_HEDGE_LOOKBACK) : index]
+            if len(window) == MARKET_HEDGE_LOOKBACK and all(v is not None for v in window):
+                level = 1.0
+                for value in window:
+                    level *= 1.0 + float(value)
+                if level - 1.0 < 0:
+                    short = -MARKET_HEDGE_RATIO * sum(target[code] for code in EQUITY_SLEEVES)
+            hedge_ret = float(hedge[index])
+        hedge_w.append(short)
+        trade = sum(abs(target[code] - held[code]) for code in SLEEVE_ORDER) + abs(short - held_hedge)
         turnover += trade
         fee = trade * FEE_ONE_WAY
         gross_ret = (
-            sum(target[code] * simple[code][index] for code in SLEEVE_ORDER) - fee
+            sum(target[code] * simple[code][index] for code in SLEEVE_ORDER)
+            + short * hedge_ret
+            - fee
         )
-        cost = sum(target[code] * carry.get(code, 0.0) for code in SLEEVE_ORDER) / 12.0
+        cost = (
+            sum(target[code] * carry.get(code, 0.0) for code in SLEEVE_ORDER)
+            + short * carry.get(MARKET_HEDGE, 0.0)
+        ) / 12.0
         order.append(gross_ret)
         order_net.append(gross_ret - cost)
         mix.append(
@@ -59,6 +88,7 @@ def walk_forward(
             )
             for code in SLEEVE_ORDER
         }
+        held_hedge = short * (1.0 + hedge_ret) / denom if denom > 0 else 0.0
     months = len(order)
     return {
         "start": ends[look - 1],
@@ -72,5 +102,7 @@ def walk_forward(
         "turnover_yr": turnover / months * 12.0,
         "hedge_share": sum(1 for on in hedge_on if on) / float(months),
         "tmf_avg": sum(tmf_weight) / months,
+        "market_hedge_share": sum(1 for w in hedge_w if w < 0) / float(months),
+        "market_hedge_avg": sum(hedge_w) / months,
         "look": look,
     }

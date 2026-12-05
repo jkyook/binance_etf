@@ -16,7 +16,16 @@ SOURCES = {
     for code in SLEEVE_ORDER
 }
 PAGES = {code: "https://dream-%s.vercel.app/" % code.lower() for code in SLEEVE_ORDER}
-SYMBOLS = {code: code + "USDT" for code in SLEEVE_ORDER}
+# 조건부 시장 헤지(2026-12-05). 상품(슬리브)이 아니라 덮어씌우는 숏이다.
+# 직전 완료 월 기준 SPY 10개월 수익이 음수면 주식 슬리브(EQUITY_SLEEVES) 비중 합 × 비율만큼 SPYUSDT 를 숏한다.
+# 2003-10~2026-11 백테스트(롱만 대비): 샤프 1.20→1.32, 최대낙폭 −27.7%→−21.9%, 연수익 17.5%→17.4%.
+# 기간 6·8·10·12개월 × 비율 0.5·1.0 모두 샤프 개선(개선은 2008년 같은 큰 하락장에 몰림). 숏 펀딩은 받는다.
+MARKET_HEDGE = "SPY"
+MARKET_HEDGE_YAHOO = "SPY"
+MARKET_HEDGE_LOOKBACK = 10
+MARKET_HEDGE_RATIO = 1.0
+TRADE_ORDER = SLEEVE_ORDER + [MARKET_HEDGE]
+SYMBOLS = {code: code + "USDT" for code in TRADE_ORDER}
 
 # 상관을 추정할 표본이 없을 때만 쓰는 보수적 가정.
 CORR = {

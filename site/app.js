@@ -1,6 +1,6 @@
 (function () {
   var ORDER = ["DRAM", "ARTY", "XBI", "XLE", "XAU", "TMF"];
-  var SLEEVE_COLOR = { DRAM: "#5b6cff", ARTY: "#2fcf91", XBI: "#f0b13a", XLE: "#5aa6a0", XAU: "#c9a227", TMF: "#ff6b6b", cash: "#9aa3b5" };
+  var SLEEVE_COLOR = { DRAM: "#5b6cff", ARTY: "#2fcf91", XBI: "#f0b13a", XLE: "#5aa6a0", XAU: "#c9a227", TMF: "#ff6b6b", SPY: "#7c5cff", cash: "#9aa3b5" };
 
   function el(tag, cls, text) {
     var node = document.createElement(tag);
@@ -520,10 +520,22 @@
         { name: "실제", color: colors.order }
       ]);
       // 현금 = 1 − 상품 비중 합(목표는 보통 0, 실제는 덜 체결·밴드로 남은 몫).
+      // 시장 헤지(SPY 숏)는 음수 막대로 보이고 현금 계산에서는 뺀다. 꺼져 있고 보유도 없으면 줄을 숨긴다.
+      var isHedge = function (row) { return row.code === "SPY"; };
       var sumOf = function (key) {
-        return live.rows.reduce(function (acc, row) { return acc + (Number(row[key]) || 0); }, 0);
+        return live.rows.reduce(function (acc, row) { return acc + (isHedge(row) ? 0 : (Number(row[key]) || 0)); }, 0);
       };
-      var liveRows = live.rows.concat([{
+      var baseRows = live.rows.filter(function (row) {
+        return !isHedge(row) || Math.abs(Number(row.target) || 0) > 1e-9 || Math.abs(Number(row.actual) || 0) > 1e-9;
+      }).map(function (row) {
+        if (!isHedge(row)) return row;
+        var copy = {};
+        Object.keys(row).forEach(function (k) { copy[k] = row[k]; });
+        copy.code = "SPY 헤지";
+        return copy;
+      });
+      var anyShort = baseRows.some(function (row) { return (Number(row.target) || 0) < 0 || (Number(row.actual) || 0) < 0; });
+      var liveRows = baseRows.concat([{
         code: "현금",
         target: Math.max(0, 1 - sumOf("target")),
         actual: Math.max(0, 1 - sumOf("actual"))
@@ -531,7 +543,7 @@
       drawHBars(document.getElementById("liveBars"), liveRows.map(function (row) { return row.code; }), [
         { name: "목표", color: colors.base, values: liveRows.map(function (row) { return row.target; }) },
         { name: "실제", color: colors.order, values: liveRows.map(function (row) { return row.actual; }) }
-      ], { signed: false, percent: true });
+      ], { signed: anyShort, percent: true });
     } else {
       drawHBars(document.getElementById("liveBars"), [], [], { signed: false, percent: true });
     }
@@ -1260,7 +1272,7 @@
       : (investedW > 0 ? investedAmt * cashW / investedW : 0);
     var rows = held.map(function (row) {
       return [
-        row.code,
+        row.code === "SPY" ? "SPY (시장 헤지 숏)" : row.code,
         row.notional == null ? "—" : usd(row.notional, 2) + " USDT",
         pct(row.weight, 1, false),
         row.upnl == null ? pctFine(row.contrib) : (usd(row.upnl, 2, true) + " USDT")
@@ -1829,7 +1841,7 @@
         delta += d;
         priced += 1;
         copy.mark = m;
-        copy.notional = Math.abs(Number(row.qty)) * m;
+        copy.notional = Number(row.qty) * m;
         copy.upnl = (Number(row.upnl) || 0) + d;
       }
       return copy;
@@ -1839,7 +1851,7 @@
     var book = {};
     Object.keys(snap).forEach(function (k) { book[k] = snap[k]; });
     book.positions = positions;
-    var gross = positions.reduce(function (acc, row) { return acc + (row.held ? Number(row.notional) || 0 : 0); }, 0);
+    var gross = positions.reduce(function (acc, row) { return acc + (row.held ? Math.abs(Number(row.notional) || 0) : 0); }, 0);
     book.pnl = {};
     Object.keys(snap.pnl || {}).forEach(function (k) { book.pnl[k] = snap.pnl[k]; });
     book.pnl.gross_usdt = gross;

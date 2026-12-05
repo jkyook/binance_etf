@@ -44,8 +44,12 @@ from pipeline.config import (  # noqa: E402
     MAX_SPREAD_BP,
     MAX_WEIGHT,
     REBALANCE_BAND,
+    EQUITY_SLEEVES,
+    MARKET_HEDGE,
+    MARKET_HEDGE_RATIO,
     SLEEVE_ORDER,
     SYMBOLS,
+    TRADE_ORDER,
 )
 
 FAPI = "https://fapi.binance.com"
@@ -54,7 +58,7 @@ SNAPSHOT_DIR = os.path.join(ROOT, "data", "snapshots")
 LIVE_DIR = os.path.join(ROOT, "state", "live")
 LIVE_PUBLIC = os.path.join(ROOT, "state", "live_public.json")
 HALT_PATH = os.path.join(ROOT, "HALT")
-ALLOW = {SYMBOLS[code]: code for code in SLEEVE_ORDER}
+ALLOW = {SYMBOLS[code]: code for code in TRADE_ORDER}
 
 
 def _env(name: str) -> str:
@@ -88,6 +92,15 @@ def check_book(book: Dict[str, Any], today: str) -> List[str]:
         problems.append("장부 날짜 %s가 오늘 %s와 다릅니다." % (asof, today))
     weights = book.get("weights") or {}
     gross = 0.0
+    hedge = float(weights.get(MARKET_HEDGE) or 0)
+    equity_w = sum(max(0.0, float(weights.get(code) or 0)) for code in EQUITY_SLEEVES)
+    if hedge > 1e-9:
+        problems.append("시장 헤지 %s 비중이 양수입니다(숏만 허용)." % MARKET_HEDGE)
+    if -hedge > MARKET_HEDGE_RATIO * equity_w + 1e-6:
+        problems.append(
+            "시장 헤지 숏 %.1f%%가 주식 비중 합 %.1f%% × %.1f를 넘습니다."
+            % (-hedge * 100, equity_w * 100, MARKET_HEDGE_RATIO)
+        )
     for code in SLEEVE_ORDER:
         value = float(weights.get(code) or 0)
         if value < 0:
@@ -233,11 +246,18 @@ def target_orders(
     weights = book.get("weights") or {}
     sleeves = {row["code"]: row for row in book.get("sleeves") or []}
     orders = []
-    for code in SLEEVE_ORDER:
+    for code in TRADE_ORDER:
         symbol = SYMBOLS[code]
         card = sleeves.get(code) or {}
         quote = (market or {}).get(symbol) or {}
         mark = float(quote.get("mark") or card.get("mark") or 0)
+        if (
+            code == MARKET_HEDGE
+            and abs(float(weights.get(code) or 0)) < 1e-12
+            and abs(float(positions.get(symbol) or 0)) < 1e-12
+        ):
+            orders.append(_skip(symbol, "시장 헤지 꺼짐, 보유 없음.", 0.0, 0.0, "flat"))
+            continue
         if mark <= 0:
             raise SystemExit("%s 마크 가격이 없습니다. 일일 분석을 다시 실행하세요." % symbol)
         spec = specs[symbol]
@@ -399,9 +419,9 @@ def min_equity(
 ) -> float:
     """모든 목표 슬리브가 최소 주문 금액을 넘으려면 필요한 지갑 크기."""
     need = 0.0
-    for code in SLEEVE_ORDER:
-        weight = float(weights.get(code) or 0)
-        if weight > 0:
+    for code in TRADE_ORDER:
+        weight = abs(float(weights.get(code) or 0))
+        if weight > 0 and SYMBOLS[code] in specs:
             need = max(need, specs[SYMBOLS[code]]["min_notional"] / weight)
     return need
 
@@ -437,7 +457,9 @@ def log_sizing(base: float, when: Optional[str] = None) -> None:
     os.replace(tmp, SIZING_LOG)
 
 
-def sizing_base(wallet: float, configured: str, leverage: int) -> float:
+def sizing_base(
+    wallet: float, configured: str, leverage: int, gross: Optional[float] = None
+) -> float:
     """비중을 곱할 기준금액. 한도까지 다 채워도 증거금이 지갑의 95% 안이어야 한다.
 
     총노출 한도를 풀어 기준금액이 커져도, 과거 성과 곡선은 그대로 두고 기준금액만
@@ -448,12 +470,13 @@ def sizing_base(wallet: float, configured: str, leverage: int) -> float:
     )
     if leverage < 1 or leverage > 5:
         raise SystemExit("레버리지는 1~5배만 허용합니다.")
-    cap = max(GROSS_CAP, 1e-9)
+    # 시장 헤지 숏이 켜지면 롱+숏 명목이 모두 증거금을 쓴다. 오늘 목표 총노출(롱 한도 이상)로 나눈다.
+    cap = max(GROSS_CAP, float(gross or 0.0), 1e-9)
     limit = wallet * leverage * 0.95 / cap
     if base > limit + 1e-9:
         print(
-            "기준금액 %.0f → %.2f USDT로 조정 (증거금 %.2f × %d배 × 95%% / 총노출한도 %.0f%%)"
-            % (base, limit, wallet, leverage, GROSS_CAP * 100)
+            "기준금액 %.0f → %.2f USDT로 조정 (증거금 %.2f × %d배 × 95%% / 총노출 %.0f%%)"
+            % (base, limit, wallet, leverage, cap * 100)
         )
         base = limit
     return base
@@ -518,7 +541,7 @@ def public_summary(
     """공개용. 금액·수량·주문번호 없이 비중과 사유만."""
     weights = book.get("weights") or {}
     rows = []
-    for code in SLEEVE_ORDER:
+    for code in TRADE_ORDER:
         symbol = SYMBOLS[code]
         order = next((o for o in orders if o["symbol"] == symbol), None) or {}
         actual = (
@@ -546,7 +569,7 @@ def public_summary(
         "mode": "live" if live else "paper",
         "halted": stop,
         "rows": rows,
-        "target_gross": sum(r["target"] for r in rows),
+        "target_gross": sum(abs(r["target"]) for r in rows),
         "actual_gross": sum(abs(r["actual"]) for r in rows),
         "tracking_gap": sum(abs(r["target"] - r["actual"]) for r in rows),
         # 기준금액이 모든 목표 슬리브를 최소 주문(5 USDT) 위로 올릴 만큼 큰가. 실제 지갑 여유는 live_book.account.
@@ -614,7 +637,10 @@ def run(live: bool) -> None:
     wallet = equity
     leverage = int(_env("ETF_LEVERAGE") or LIVE_LEVERAGE)
     if live:
-        equity = sizing_base(wallet, _env("ETF_SIZING_USDT") or str(SIZING_USDT), leverage)
+        gross_target = sum(abs(float(v or 0)) for v in (book.get("weights") or {}).values())
+        equity = sizing_base(
+            wallet, _env("ETF_SIZING_USDT") or str(SIZING_USDT), leverage, gross_target
+        )
         print("증거금 %.2f USDT, 운용 기준금액 %.2f USDT, 레버리지 %d배" % (wallet, equity, leverage))
         if client is not None:
             log_sizing(equity)

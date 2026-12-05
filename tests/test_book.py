@@ -855,6 +855,64 @@ class BookTests(unittest.TestCase):
         self.assertEqual(_prior(sleeve(-0.05, 20))["prior"], 0.0)  # 하한
         self.assertEqual(_prior(sleeve(0.20, 5))["prior"], 0.0)  # 이력 부족
 
+    def test_market_hedge_shorts_spy_only_in_downtrend(self):
+        from pipeline import market_hedge
+
+        weights = {"DRAM": 0.1, "ARTY": 0.2, "XBI": 0.2, "XLE": 0.2, "XAU": 0.2, "TMF": 0.1}
+        up = {"levels": {"2026-01": 100.0, "2026-11": 107.0}}
+        down = {"levels": {"2026-01": 100.0, "2026-11": 95.0}}
+        off = market_hedge.decide(up, weights, "2026-12-05")
+        self.assertFalse(off["on"])
+        self.assertEqual(off["weight"], 0.0)
+        on = market_hedge.decide(down, weights, "2026-12-20")
+        self.assertTrue(on["on"])
+        self.assertAlmostEqual(on["weight"], -0.7)  # 주식 4종 합만큼, 금·TMF 제외
+        # 자료가 없으면 끈다(진행 중인 12월은 쓰지 않음).
+        self.assertFalse(market_hedge.decide({"levels": {"2026-12": 50.0}}, weights, "2026-12-05")["on"])
+
+    def test_market_hedge_short_passes_checks_and_orders_sell(self):
+        weights = {c: 0.0 for c in SLEEVE_ORDER}
+        weights.update({"DRAM": 0.3, "ARTY": 0.3, "XAU": 0.4, "SPY": -0.6})
+        book = {"meta": {"asof": "2026-12-05"}, "weights": weights, "sleeves": []}
+        self.assertEqual(check_book(book, "2026-12-05"), [])
+        weights["SPY"] = -0.7
+        self.assertTrue(any("시장 헤지" in p for p in check_book(book, "2026-12-05")))
+        weights["SPY"] = 0.1
+        self.assertTrue(any("양수" in p for p in check_book(book, "2026-12-05")))
+        weights["DRAM"] = -0.1
+        self.assertTrue(any("DRAM" in p for p in check_book(book, "2026-12-05")))
+        weights.update({"DRAM": 0.3, "SPY": -0.6})
+        specs = {
+            SYMBOLS[c]: {"step": 0.001, "min_qty": 0.001, "tick": 0.01, "min_notional": 5.0}
+            for c in SLEEVE_ORDER + ["SPY"]
+        }
+        market = {s: {"mark": 100.0, "bid": 99.99, "ask": 100.01, "quote_volume": 1e7} for s in specs}
+        orders = {o["symbol"]: o for o in target_orders(book, 1000, {}, 1000, specs, market)}
+        spy = orders["SPYUSDT"]
+        self.assertEqual(spy["side"], "SELL")
+        self.assertFalse(spy["reduceOnly"])
+        self.assertAlmostEqual(spy["quantity"], 6.0)
+        # 헤지를 끄면 숏을 사서 닫는다(reduce-only).
+        weights["SPY"] = 0.0
+        close = {o["symbol"]: o for o in target_orders(book, 1000, {"SPYUSDT": -6.0}, 1000, specs, market)}
+        self.assertEqual(close["SPYUSDT"]["side"], "BUY")
+        self.assertTrue(close["SPYUSDT"]["reduceOnly"])
+        # 숏이 켜지면 증거금 상한을 롱+숏 총노출로 나눈다.
+        self.assertAlmostEqual(sizing_base(1000.0, "1000", 1, 1.6), 1000.0 * 0.95 / 1.6)
+
+    def test_walk_forward_market_hedge_only_after_negative_run(self):
+        months = ["2000-%02d" % m for m in range(1, 13)] + ["2001-%02d" % m for m in range(1, 13)]
+        n = len(months)
+        simple = {c: [0.01] * n for c in SLEEVE_ORDER}
+        returns = {"ends": months, "simple": simple, "start": "1999-12", "end": months[-1]}
+        spy = [-0.01] * n
+        plain = walk_forward(returns, look=12)
+        hedged = walk_forward(returns, look=12, hedge=spy)
+        self.assertEqual(plain["market_hedge_share"], 0.0)
+        self.assertEqual(hedged["market_hedge_share"], 1.0)
+        # SPY 가 계속 빠지니 숏이 수익을 더한다.
+        self.assertGreater(sum(hedged["order"]), sum(plain["order"]))
+
 
 if __name__ == "__main__":
     unittest.main()

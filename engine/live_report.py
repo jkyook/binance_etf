@@ -31,7 +31,7 @@ from engine.rebalance import (  # noqa: E402
     sizing_base,
     usdt_wallet,
 )
-from pipeline.config import KST, LIVE_LEVERAGE, SLEEVE_ORDER, SYMBOLS  # noqa: E402
+from pipeline.config import KST, LIVE_LEVERAGE, SLEEVE_ORDER, SYMBOLS, TRADE_ORDER  # noqa: E402
 
 # SYMBOLS: 체결 사유를 state/live 일자 기록과 맞출 때 사용
 
@@ -282,7 +282,7 @@ def build(client: Binance, state: Dict[str, Any]) -> Dict[str, Any]:
     positions = []
     unrealized = 0.0
     gross = 0.0
-    for code in SLEEVE_ORDER:
+    for code in TRADE_ORDER:
         row = risks.get(SYMBOLS[code]) or {}
         qty = _f(row.get("positionAmt"))
         mark = _f(row.get("markPrice"))
@@ -421,6 +421,7 @@ SECTOR_LABEL = {
     "XLE": "에너지",
     "XAU": "금",
     "TMF": "장기국채",
+    "SPY": "시장 헤지(S&P500 숏)",
 }
 
 
@@ -551,6 +552,18 @@ def _fill_why(
     """체결 사유: 무엇을 했는지 + 명확한 편입/조정 이유 + 시장 분위기."""
     code = str(fill.get("code") or "")
     is_buy = str(fill.get("side") or "").upper() == "BUY"
+    if code == "SPY":
+        tgt = order.get("target_qty")
+        if not is_buy:
+            first = "시장 헤지: SPY(S&P500) 숏을 잡거나 늘렸습니다."
+        elif tgt is not None and abs(float(tgt)) < 1e-12:
+            first = "시장 헤지: SPY 숏을 모두 정리했습니다."
+        else:
+            first = "시장 헤지: SPY 숏을 줄였습니다(주식 비중이 줄어 헤지도 줄임)."
+        return (
+            first
+            + "\n\n이유: 직전 달 말 기준 SPY 10개월 수익이 마이너스면(미국장 하락 추세) 주식 4종 비중 합만큼 SPY를 숏하고, 플러스로 돌아서면 정리하는 규칙입니다."
+        )
     kind = _action_kind(is_buy, order)
     lines: List[str] = [_fill_action_line(code, kind, sleeve)]
 
