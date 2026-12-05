@@ -1,0 +1,74 @@
+{
+  "DRAM": {
+    "symbol": "DRAMUSDT",
+    "mark": 42.07,
+    "index": 42.05997203,
+    "funding_interval_h": 8.0,
+    "funding_ann": 0.045417923333333346,
+    "funding_raw": 0.045417923333333346,
+    "funding_n": 90,
+    "funding_note": "최근 90회 펀딩 평균은 연 +4.5%입니다.",
+    "quote_volume": 167003468.6261,
+    "spread_bp": 2.3767082590607274
+  },
+  "ARTY": {
+    "symbol": "ARTYUSDT",
+    "mark": 60.70630081,
+    "index": 60.68455924,
+    "funding_interval_h": 8.0,
+    "funding_ann": 0.0,
+    "funding_raw": -0.29264884117647055,
+    "funding_n": 51,
+    "funding_note": "최근 51회 펀딩 평균은 연 -29.3%입니다. 기록이 60회보다 짧아 받는 펀딩은 수익으로 넣지 않습니다.",
+    "quote_volume": 233769.9572,
+    "spread_bp": 1.6473107651755228
+  },
+  "XBI": {
+    "symbol": "XBIUSDT",
+    "mark": 165.08531211,
+    "index": 165.0403679,
+    "funding_interval_h": 8.0,
+    "funding_ann": 0.001058743333333332,
+    "funding_raw": 0.001058743333333332,
+    "funding_n": 90,
+    "funding_note": "최근 90회 펀딩 평균은 연 +0.1%입니다.",
+    "quote_volume": 1043871.1877,
+    "spread_bp": 7.875208238679113
+  },
+  "XLE": {
+    "symbol": "XLEUSDT",
+    "mark": 63.20503349,
+    "index": 63.19448014,
+    "funding_interval_h": 8.0,
+    "funding_ann": 0.036978515,
+    "funding_raw": 0.036978515,
+    "funding_n": 90,
+    "funding_note": "최근 90회 펀딩 평균은 연 +3.7%입니다.",
+    "quote_volume": 679717.9891,
+    "spread_bp": 4.746459931967587
+  },
+  "XAU": {
+    "symbol": "XAUUSDT",
+    "mark": 3793.94,
+    "index": 3794.88177008,
+    "funding_interval_h": 4.0,
+    "funding_ann": 0.049212828333333354,
+    "funding_raw": 0.049212828333333354,
+    "funding_n": 180,
+    "funding_note": "최근 180회 펀딩 평균은 연 +4.9%입니다.",
+    "quote_volume": 2947120172.21,
+    "spread_bp": 0.02635771905628369
+  },
+  "TMF": {
+    "symbol": "TMFUSDT",
+    "mark": 28.59,
+    "index": 28.61017992,
+    "funding_interval_h": 8.0,
+    "funding_ann": -0.0017759683333333305,
+    "funding_raw": -0.0017759683333333305,
+    "funding_n": 90,
+    "funding_note": "최근 90회 펀딩 평균은 연 -0.2%입니다.",
+    "quote_volume": 1406819.2616,
+    "spread_bp": 3.498338289313123
+  }
+}
