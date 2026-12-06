@@ -1,7 +1,7 @@
 # binance_etf
 
 dream-dram / dream-arty / dream-xbi / dream-xle / dream-tmf 의 일일 전망으로 만드는 포트폴리오 `dream-etf`.
-바이낸스 USD-M 트래디파이 무기한(DRAMUSDT, ARTYUSDT, XBIUSDT, XLEUSDT, XAUUSDT, TMFUSDT)만 다룬다.
+바이낸스 USD-M 트래디파이 무기한(DRAMUSDT, ARTYUSDT, XBIUSDT, XLEUSDT, XAUUSDT, BTCUSDT, TMFUSDT, 시장 헤지 SPYUSDT)만 다룬다.
 
 - 배분 규칙: `pipeline/` (config → signals / risk → book). 상수는 `pipeline/config.py` 한곳. 점예측을 그대로 사지 않는다.
 - 규칙을 바꾸면 `pipeline/backtest.py` 검증 수치(README 표)도 다시 확인한다.

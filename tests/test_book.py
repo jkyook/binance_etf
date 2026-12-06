@@ -20,7 +20,8 @@ from engine.rebalance import (  # noqa: E402
     target_orders,
 )
 from pipeline.backtest import walk_forward  # noqa: E402
-from pipeline.risk import monthly_returns, risk_contributions  # noqa: E402
+from pipeline.config import EQUITY_SLEEVES  # noqa: E402
+from pipeline.risk import base_allocation, monthly_returns, risk_contributions, window_stats  # noqa: E402
 from pipeline.signals import carry_multiplier, funding_estimate  # noqa: E402
 from pipeline.book import (  # noqa: E402
     SLEEVE_ORDER,
@@ -125,8 +126,9 @@ def _marks(funding=None):
     }
 
 
-def _history(hedge=-0.6, months=130):
-    """주식 공통 요인 + 개별 잡음. TMF 는 공통 요인에 hedge 만큼 실린다."""
+def _history(hedge=-0.6, months=130, late=None):
+    """주식 공통 요인 + 개별 잡음. TMF 는 공통 요인에 hedge 만큼 실린다. late={code: 시작 달 인덱스}."""
+    late = late or {}
     out = {code: [] for code in SLEEVE_ORDER}
     levels = {code: 100.0 for code in SLEEVE_ORDER}
     for t in range(months):
@@ -139,10 +141,13 @@ def _history(hedge=-0.6, months=130):
             "XBI": 0.005 + 0.8 * factor + 0.04 * math.sin(t * 5.3 + 1.0),
             "XLE": 0.006 + 0.2 * factor + 0.04 * math.cos(t * 2.3 + 0.5),
             "XAU": 0.006 + 0.05 * factor + 0.04 * math.sin(t * 3.1 + 0.7),
+            "BTC": 0.010 + 0.6 * factor + 0.12 * math.sin(t * 1.3 + 0.4),
             "TMF": 0.002 + hedge * factor + 0.03 * math.cos(t * 4.1 + 2.0),
         }
         for code in SLEEVE_ORDER:
             levels[code] *= 1.0 + rets[code]
+            if code in late and t < late[code]:
+                continue
             out[code].append({"d": "%04d-%02d-28" % (year, month), "v": levels[code]})
     return out
 
@@ -239,6 +244,7 @@ class BookTests(unittest.TestCase):
                     "XBI": good,
                     "XLE": good,
                     "XAU": good,
+                    "BTC": good,
                     "TMF": good,
                 },
                 _marks(),
@@ -252,6 +258,7 @@ class BookTests(unittest.TestCase):
                     "XBI": good,
                     "XLE": good,
                     "XAU": good,
+                    "BTC": good,
                     "TMF": good,
                 },
                 _marks(),
@@ -325,6 +332,7 @@ class BookTests(unittest.TestCase):
             "XBI": 0.35,
             "XLE": 0.25,
             "XAU": 0.18,
+            "BTC": 0.70,
             "TMF": 0.50,
         }
         corr = {
@@ -334,6 +342,7 @@ class BookTests(unittest.TestCase):
                 "XBI": 0.4,
                 "XLE": 0.1,
                 "XAU": 0.0,
+                "BTC": 0.4,
                 "TMF": -0.4,
             },
             "ARTY": {
@@ -342,6 +351,7 @@ class BookTests(unittest.TestCase):
                 "XBI": 0.4,
                 "XLE": 0.0,
                 "XAU": 0.05,
+                "BTC": 0.45,
                 "TMF": -0.3,
             },
             "XBI": {
@@ -350,6 +360,7 @@ class BookTests(unittest.TestCase):
                 "XBI": 1.0,
                 "XLE": 0.1,
                 "XAU": -0.05,
+                "BTC": 0.3,
                 "TMF": -0.2,
             },
             "XLE": {
@@ -358,6 +369,7 @@ class BookTests(unittest.TestCase):
                 "XBI": 0.1,
                 "XLE": 1.0,
                 "XAU": 0.1,
+                "BTC": 0.1,
                 "TMF": -0.1,
             },
             "XAU": {
@@ -366,7 +378,17 @@ class BookTests(unittest.TestCase):
                 "XBI": -0.05,
                 "XLE": 0.1,
                 "XAU": 1.0,
+                "BTC": 0.1,
                 "TMF": 0.2,
+            },
+            "BTC": {
+                "DRAM": 0.4,
+                "ARTY": 0.45,
+                "XBI": 0.3,
+                "XLE": 0.1,
+                "XAU": 0.1,
+                "BTC": 1.0,
+                "TMF": -0.1,
             },
             "TMF": {
                 "DRAM": -0.4,
@@ -374,6 +396,7 @@ class BookTests(unittest.TestCase):
                 "XBI": -0.2,
                 "XLE": -0.1,
                 "XAU": 0.2,
+                "BTC": -0.1,
                 "TMF": 1.0,
             },
         }
@@ -406,6 +429,67 @@ class BookTests(unittest.TestCase):
         self.assertEqual(
             SOURCES["XLE"], "https://dream-xle.vercel.app/data/latest.json"
         )
+
+    def test_btc_sleeve_reads_dream_btc_and_trades_btcusdt(self):
+        from pipeline.config import LATE_SLEEVES, PAGES, SOURCES, SYMBOLS
+
+        self.assertEqual(SYMBOLS["BTC"], "BTCUSDT")
+        self.assertEqual(SOURCES["BTC"], "https://dream-btc.vercel.app/data/latest.json")
+        self.assertEqual(PAGES["BTC"], "https://dream-btc.vercel.app/")
+        self.assertIn("BTC", LATE_SLEEVES)
+        self.assertNotIn("BTC", EQUITY_SLEEVES)
+
+    def test_late_sleeve_keeps_full_history_and_waits_for_window(self):
+        # BTC 이력이 60번째 달부터만 있어도 공통 기간은 다른 슬리브 기준으로 유지된다.
+        base = {code: _sleeve(0.05, 0.05, ic=0.1) for code in SLEEVE_ORDER}
+        hist = _history(late={"BTC": 60})
+        sleeves = {}
+        for code, raw in base.items():
+            copy = dict(raw)
+            copy["history_basket"] = hist[code]
+            sleeves[code] = copy
+        returns = monthly_returns(sleeves)
+        self.assertEqual(len(returns["ends"]), 129)
+        self.assertEqual(returns["avail"]["BTC"], 60)
+        self.assertEqual(returns["avail"]["DRAM"], 0)
+        self.assertTrue(all(v == 0.0 for v in returns["simple"]["BTC"][:60]))
+        # 창이 다 차기 전(인덱스 < 60+36)에는 BTC 비중 0, 그 뒤에는 위험 예산을 받는다.
+        wf = walk_forward(returns)
+        w = wf["weight_avg"]["BTC"]
+        self.assertGreater(w, 0.0)
+        early = window_stats(returns["simple"], 80, 36, returns["avail"])
+        self.assertEqual(early["vol"]["BTC"], 0.0)
+        self.assertIsNone(early["ann_return"]["BTC"])
+        late = window_stats(returns["simple"], 120, 36, returns["avail"])
+        self.assertGreater(late["vol"]["BTC"], 0.0)
+        self.assertEqual(base_allocation(early["vol"], early["corr"], early["hedge_corr"])["weights"]["BTC"], 0.0)
+        book = build_book(sleeves, _marks(), "2026-11-29", "t")
+        self.assertGreater(book["weights"]["BTC"], 0.0)
+
+    def test_coarse_lot_rounds_to_nearest_step(self):
+        # BTCUSDT: 0.001 BTC(약 43 USDT) 단위, 최소 주문 50 USDT. 목표 70 USDT 를 내림하면 43 USDT 라 주문이 막힌다.
+        specs = {
+            SYMBOLS[c]: {"step": 0.01, "min_qty": 0.01, "tick": 0.01, "min_notional": 5.0}
+            for c in SLEEVE_ORDER
+        }
+        specs["BTCUSDT"] = {"step": 0.001, "min_qty": 0.001, "tick": 0.1, "min_notional": 50.0}
+        market = {s: {"mark": 100.0, "bid": 99.99, "ask": 100.01, "quote_volume": 1e9} for s in specs}
+        market["BTCUSDT"] = {"mark": 43000.0, "bid": 42999.9, "ask": 43000.1, "quote_volume": 1e10}
+        weights = {c: 0.0 for c in SLEEVE_ORDER}
+        weights["BTC"] = 0.07
+        book = {"weights": weights, "sleeves": []}
+        orders = {o["symbol"]: o for o in target_orders(book, 1000, {}, 1000, specs, market)}
+        btc = orders["BTCUSDT"]
+        self.assertEqual(btc["action"], "order")
+        self.assertAlmostEqual(btc["quantity"], 0.002)
+        # 이미 0.002 보유면 차이 16 USDT 가 밴드(50) 안이라 그대로 둔다.
+        hold = {o["symbol"]: o for o in target_orders(book, 1000, {"BTCUSDT": 0.002}, 1000, specs, market)}
+        self.assertEqual(hold["BTCUSDT"]["action"], "skip")
+        # 줄이는 주문은 내림(보유보다 더 팔지 않는다).
+        weights["BTC"] = 0.0
+        close = {o["symbol"]: o for o in target_orders(book, 1000, {"BTCUSDT": 0.002}, 1000, specs, market)}
+        self.assertAlmostEqual(close["BTCUSDT"]["quantity"], 0.002)
+        self.assertTrue(close["BTCUSDT"]["reduceOnly"])
 
     def test_funding_cuts_weight(self):
         sleeves = _with_history(

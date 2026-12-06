@@ -19,7 +19,7 @@ import urllib.request
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
-from pipeline.config import SLEEVE_ORDER
+from pipeline.config import SLEEVE_ORDER, YAHOO_PRICE
 from pipeline.signals import annual_mu, implied_vol_ann, num
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -71,7 +71,7 @@ def load_prices(
     if offline:
         return cached.get("prices") or {}
     try:
-        prices = {code: _fetch_daily(code) for code in SLEEVE_ORDER}
+        prices = {code: _fetch_daily(YAHOO_PRICE.get(code, code)) for code in SLEEVE_ORDER}
     except Exception as exc:  # 네트워크 실패: 캐시로 계속
         print("실현 가격 다운로드 실패, 캐시 사용:", repr(exc)[:160])
         return cached.get("prices") or {}

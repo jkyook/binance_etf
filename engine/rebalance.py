@@ -6,7 +6,8 @@
     ETF_LIVE_CONFIRM=YES
     --live
 
-대상 심볼은 DRAMUSDT, ARTYUSDT, XBIUSDT, XLEUSDT, XAUUSDT, TMFUSDT 뿐입니다(XLE 는 2026-12-01, XAU 는 2026-12-03 편입).
+대상 심볼은 DRAMUSDT, ARTYUSDT, XBIUSDT, XLEUSDT, XAUUSDT, BTCUSDT, TMFUSDT 와 시장 헤지 SPYUSDT 뿐입니다
+(XLE 는 2026-12-01, XAU 는 2026-12-03, BTC 는 2026-12-06 편입).
 다른 포지션은 읽지도, 닫지도 않습니다.
 
 멈춤: 저장소 루트에 HALT 파일을 두거나 ETF_HALT=1 이면 주문하지 않고 기록만 남긴다.
@@ -166,6 +167,15 @@ def load_market() -> Dict[str, Dict[str, float]]:
             "quote_volume": float(ticker.get("quoteVolume") or 0),
         }
     return out
+
+
+def nearest_step(qty: float, step: float) -> float:
+    """가장 가까운 수량 단위. BTCUSDT 처럼 한 단위(0.001 BTC)가 지갑의 몇 %나 되는 상품에서
+    내림만 하면 목표가 계속 한 단위 모자라거나 최소 주문 금액 밑으로 떨어진다."""
+    if step <= 0:
+        return qty
+    units = math.floor((qty / step) + 0.5 + 1e-9)
+    return round(units * step, 8)
 
 
 def floor_step(qty: float, step: float) -> float:
@@ -341,13 +351,14 @@ def target_orders(
             if volume > 0 and delta_notional > LIQUIDITY_FRAC * volume:
                 delta = math.copysign(LIQUIDITY_FRAC * volume / mark, delta)
                 note = "24시간 거래대금의 %.0f%%로 줄였습니다." % (LIQUIDITY_FRAC * 100)
-        qty = floor_step(abs(delta), spec["step"])
+        # 줄이는 주문은 내림(보유보다 더 팔지 않게), 늘리는 주문은 가장 가까운 단위.
+        qty = (floor_step if reducing else nearest_step)(abs(delta), spec["step"])
         notional = qty * mark
         if qty < spec["min_qty"] or (notional < spec["min_notional"] and not closing):
             orders.append(
                 _skip(
                     symbol,
-                    "수량 단위로 내림하면 최소 수량·주문 금액보다 작습니다." + (" " + note if note else ""),
+                    "수량 단위로 맞추면 최소 수량·주문 금액보다 작습니다." + (" " + note if note else ""),
                     current,
                     target_qty,
                     "min_qty",
@@ -518,8 +529,8 @@ def _print_orders(orders: List[Dict[str, Any]], equity: float, live: bool) -> No
 
 
 PUBLIC_REASON = {
-    "min_notional": "목표 금액이 최소 주문(5 USDT)보다 작습니다.",
-    "min_qty": "수량 단위로 내림하면 최소 주문보다 작습니다.",
+    "min_notional": "목표 금액이 최소 주문 금액(상품별 5~50 USDT)보다 작습니다.",
+    "min_qty": "수량 단위로 맞추면 최소 주문보다 작습니다.",
     "band": "목표와 차이가 거래 밴드 안입니다.",
     "flat": "목표 0, 보유 없음.",
     "spread": "호가 스프레드가 30bp를 넘습니다.",

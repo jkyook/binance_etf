@@ -1,4 +1,4 @@
-"""여섯 dream 사이트를 읽어 dream-etf 장부를 갱신한다.
+"""일곱 dream 사이트를 읽어 dream-etf 장부를 갱신한다.
 
 사용:
     python pipeline/run_daily.py
@@ -201,7 +201,10 @@ def fetch_sleeves(asof: str, offline: bool) -> Dict[str, Dict[str, Any]]:
             # 보관본의 분석일이 STALE_DAYS 를 넘기면 그 슬리브는 signals 에서 비중 0 이 된다.
             prev = _latest_archive(code, asof)
             if prev is None:
-                raise SystemExit("%s 분석 다운로드 실패(보관본 없음): %s" % (code, exc))
+                # 새로 편입한 슬리브의 사이트가 아직 없으면(보관본도 없음) 그 슬리브만 '오래된 분석'으로 두어 비중 0.
+                print("%s 분석 다운로드 실패(보관본 없음) — 이 슬리브는 비중 0: %s" % (code, exc))
+                sleeves[code] = {"meta": {"date": "2000-01-01", "price_date": "2000-01-01"}}
+                continue
             print("%s 분석 다운로드 실패, %s 보관본 사용: %s" % (code, prev[0], exc))
             sleeves[code] = prev[1]
             continue

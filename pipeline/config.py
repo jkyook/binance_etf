@@ -7,7 +7,11 @@ KST = timezone(timedelta(hours=9))
 
 # XLE 는 2026-12-01 분산 슬리브로 편입(tools/diversifier_scan.py). 그 이전 장부·스냅샷은 4종 기록 그대로 둔다.
 # XAU(금, 바이낸스 XAUUSDT)는 2026-12-03 편입. 주식과 상관이 낮은 일반 슬리브(헤지 조건 없음), 분석은 dream-xau.vercel.app(저장소·Vercel 프로젝트 이름은 dream_gold/dream-gold, dream-gold.vercel.app 은 남의 사이트).
-SLEEVE_ORDER = ["DRAM", "ARTY", "XBI", "XLE", "XAU", "TMF"]
+# BTC(비트코인, 바이낸스 BTCUSDT)는 2026-12-06 편입. 분석은 dream-btc.vercel.app(저장소 dream_btc). 주식 슬리브로 세지 않는 일반 슬리브.
+SLEEVE_ORDER = ["DRAM", "ARTY", "XBI", "XLE", "XAU", "BTC", "TMF"]
+# 이력이 다른 슬리브보다 늦게 시작하는 슬리브(BTC 2014-09~). 공통 월 계산에서 빼고, 시작 전 달은
+# 수익 0·비중 0으로 둔다(36개월 창이 다 차야 위험균등에 들어간다). 그래야 검증 기간이 1999년부터 유지된다.
+LATE_SLEEVES = ["BTC"]
 EQUITY_SLEEVES = ["DRAM", "ARTY", "XBI", "XLE"]
 HEDGE_SLEEVE = "TMF"
 
@@ -29,13 +33,16 @@ SYMBOLS = {code: code + "USDT" for code in TRADE_ORDER}
 
 # 상관을 추정할 표본이 없을 때만 쓰는 보수적 가정.
 CORR = {
-    "DRAM": {"DRAM": 1.0, "ARTY": 0.72, "XBI": 0.32, "XLE": 0.30, "XAU": 0.05, "TMF": 0.0},
-    "ARTY": {"DRAM": 0.72, "ARTY": 1.0, "XBI": 0.38, "XLE": 0.30, "XAU": 0.05, "TMF": 0.0},
-    "XBI": {"DRAM": 0.32, "ARTY": 0.38, "XBI": 1.0, "XLE": 0.30, "XAU": 0.05, "TMF": 0.0},
-    "XLE": {"DRAM": 0.30, "ARTY": 0.30, "XBI": 0.30, "XLE": 1.0, "XAU": 0.15, "TMF": 0.0},
-    "XAU": {"DRAM": 0.05, "ARTY": 0.05, "XBI": 0.05, "XLE": 0.15, "XAU": 1.0, "TMF": 0.20},
-    "TMF": {"DRAM": 0.0, "ARTY": 0.0, "XBI": 0.0, "XLE": 0.0, "XAU": 0.20, "TMF": 1.0},
+    "DRAM": {"DRAM": 1.0, "ARTY": 0.72, "XBI": 0.32, "XLE": 0.30, "XAU": 0.05, "BTC": 0.35, "TMF": 0.0},
+    "ARTY": {"DRAM": 0.72, "ARTY": 1.0, "XBI": 0.38, "XLE": 0.30, "XAU": 0.05, "BTC": 0.40, "TMF": 0.0},
+    "XBI": {"DRAM": 0.32, "ARTY": 0.38, "XBI": 1.0, "XLE": 0.30, "XAU": 0.05, "BTC": 0.30, "TMF": 0.0},
+    "XLE": {"DRAM": 0.30, "ARTY": 0.30, "XBI": 0.30, "XLE": 1.0, "XAU": 0.15, "BTC": 0.15, "TMF": 0.0},
+    "XAU": {"DRAM": 0.05, "ARTY": 0.05, "XBI": 0.05, "XLE": 0.15, "XAU": 1.0, "BTC": 0.15, "TMF": 0.20},
+    "BTC": {"DRAM": 0.35, "ARTY": 0.40, "XBI": 0.30, "XLE": 0.15, "XAU": 0.15, "BTC": 1.0, "TMF": 0.0},
+    "TMF": {"DRAM": 0.0, "ARTY": 0.0, "XBI": 0.0, "XLE": 0.0, "XAU": 0.20, "BTC": 0.0, "TMF": 1.0},
 }
+# 실현 가격(track.py) 야후 티커. 코드와 다른 것만.
+YAHOO_PRICE = {"XAU": "GC=F", "BTC": "BTC-USD"}
 
 # 위험 추정
 LOOKBACK_MONTHS = 36

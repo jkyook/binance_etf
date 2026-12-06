@@ -16,6 +16,7 @@ from pipeline.config import (
     HEDGE_CORR_ZERO,
     HEDGE_SLEEVE,
     HISTORY_START,
+    LATE_SLEEVES,
     LOOKBACK_MONTHS,
     MAX_WEIGHT,
     MIN_MONTHS,
@@ -51,28 +52,61 @@ def long_run_return(sleeve: Dict[str, Any]) -> Optional[Dict[str, Any]]:
 def monthly_returns(
     sleeves: Dict[str, Dict[str, Any]], start: str = HISTORY_START
 ) -> Optional[Dict[str, Any]]:
-    """모든 바스켓이 다 있는 달만 골라 단순 월수익을 만든다. ends[i] 는 i번째 수익이 끝나는 달."""
+    """모든 바스켓이 다 있는 달만 골라 단순 월수익을 만든다. ends[i] 는 i번째 수익이 끝나는 달.
+
+    LATE_SLEEVES(이력이 늦게 시작하는 슬리브)는 공통 월 계산에서 빼고, 자료가 없는 달의 수익을 0으로 둔다.
+    avail[code] = 그 슬리브 수익이 처음 실제로 있는 인덱스. window_stats 가 창 전체가 차기 전에는 빼 준다.
+    """
     levels = {code: month_levels(sleeves.get(code) or {}) for code in SLEEVE_ORDER}
+    core = [code for code in SLEEVE_ORDER if code not in LATE_SLEEVES]
     common = None
-    for code in SLEEVE_ORDER:
+    for code in core:
         months = {month for month in levels[code] if month >= start}
         common = months if common is None else common & months
     months = sorted(common or [])
     if len(months) < MIN_MONTHS + 1:
         return None
-    simple = {
-        code: [
-            levels[code][b] / levels[code][a] - 1.0 for a, b in zip(months, months[1:])
-        ]
-        for code in SLEEVE_ORDER
+    simple: Dict[str, List[float]] = {}
+    avail: Dict[str, int] = {}
+    for code in SLEEVE_ORDER:
+        row: List[float] = []
+        first = None
+        for i, (a, b) in enumerate(zip(months, months[1:])):
+            la, lb = levels[code].get(a), levels[code].get(b)
+            if la and lb:
+                row.append(lb / la - 1.0)
+                if first is None:
+                    first = i
+            else:
+                row.append(0.0)
+        simple[code] = row
+        avail[code] = first if first is not None else len(row)
+    return {
+        "start": months[0],
+        "end": months[-1],
+        "ends": months[1:],
+        "simple": simple,
+        "avail": avail,
     }
-    return {"start": months[0], "end": months[-1], "ends": months[1:], "simple": simple}
+
+
+def available(avail: Optional[Dict[str, int]], code: str, lo: int) -> bool:
+    """창 시작 lo 부터 그 슬리브 수익이 있는가. avail 이 없으면(옛 호출) 있다고 본다."""
+    if not avail:
+        return True
+    return lo >= int(avail.get(code, 0))
 
 
 def window_stats(
-    simple: Dict[str, List[float]], end: int, look: int = LOOKBACK_MONTHS
+    simple: Dict[str, List[float]],
+    end: int,
+    look: int = LOOKBACK_MONTHS,
+    avail: Optional[Dict[str, int]] = None,
 ) -> Dict[str, Any]:
-    """ends[end-look:end] 구간의 연 변동성·상관·연수익. end 달의 수익은 쓰지 않는다."""
+    """ends[end-look:end] 구간의 연 변동성·상관·연수익. end 달의 수익은 쓰지 않는다.
+
+    창 안에 자료가 다 차지 않은 슬리브(avail)는 변동성 0·상관 0으로 두어 위험균등에서 빠진다.
+    """
     lo = max(0, end - look)
     count = end - lo
     logs = {
@@ -86,6 +120,8 @@ def window_stats(
             1, count - 1
         )
         sds[code] = math.sqrt(max(var, 0.0))
+        if not available(avail, code, lo):
+            sds[code] = 0.0
     corr: Dict[str, Dict[str, float]] = {code: {} for code in SLEEVE_ORDER}
     for left in SLEEVE_ORDER:
         for right in SLEEVE_ORDER:
@@ -109,7 +145,8 @@ def window_stats(
         "n": count,
         "vol": {code: sds[code] * math.sqrt(12.0) for code in SLEEVE_ORDER},
         "ann_return": {
-            code: math.exp(means[code] * 12.0) - 1.0 for code in SLEEVE_ORDER
+            code: (math.exp(means[code] * 12.0) - 1.0) if sds[code] > 0 else None
+            for code in SLEEVE_ORDER
         },
         "corr": corr,
         "hedge_corr": _pearson(hedge, equity),

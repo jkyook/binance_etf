@@ -41,9 +41,10 @@ def walk_forward(
     held = {code: 0.0 for code in SLEEVE_ORDER}
     held_hedge = 0.0
     hedge_w: List[float] = []
+    sleeve_w: Dict[str, List[float]] = {code: [] for code in SLEEVE_ORDER}
     turnover = 0.0
     for index in range(look, len(ends)):
-        stats = window_stats(simple, index, look)
+        stats = window_stats(simple, index, look, returns.get("avail"))
         base = base_allocation(stats["vol"], stats["corr"], stats["hedge_corr"])
         target = scale_weights(base["weights"], stats["vol"], stats["corr"])
         short = 0.0
@@ -81,6 +82,8 @@ def walk_forward(
         exante.append(port_vol(target, stats["vol"], stats["corr"]))
         hedge_on.append(base["hedge_on"])
         tmf_weight.append(target["TMF"])
+        for code in SLEEVE_ORDER:
+            sleeve_w[code].append(target[code])
         denom = 1.0 + gross_ret
         held = {
             code: (
@@ -104,5 +107,6 @@ def walk_forward(
         "tmf_avg": sum(tmf_weight) / months,
         "market_hedge_share": sum(1 for w in hedge_w if w < 0) / float(months),
         "market_hedge_avg": sum(hedge_w) / months,
+        "weight_avg": {code: sum(v) / months for code, v in sleeve_w.items()},
         "look": look,
     }

@@ -81,7 +81,7 @@ def proxy_sleeves(
     out: Dict[str, Dict[str, Any]] = {}
     for code in SLEEVE_ORDER:
         if code == HEDGE_SLEEVE or code not in PROXY:
-            # TMF 는 금리로 복원한 값, XAU 는 금 가격 그 자체라 구성종목 생존편향이 없다 — 사이트 이력을 그대로 쓴다.
+            # TMF 는 금리로 복원한 값, XAU·BTC 는 가격 그 자체라 구성종목 생존편향이 없다 — 사이트 이력을 그대로 쓴다.
             out[code] = {
                 "history_basket": (sleeves.get(code) or {}).get("history_basket") or []
             }

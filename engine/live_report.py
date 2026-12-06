@@ -1,6 +1,6 @@
 """dream-etf 실계좌 성과. 읽기 전용(주문 없음).
 
-계좌는 다른 거래와 같이 쓰므로 손익은 포트폴리오 심볼(DRAM·ARTY·XBI·XLE·XAU·TMF)만 모은다.
+계좌는 다른 거래와 같이 쓰므로 손익은 포트폴리오 심볼(DRAM·ARTY·XBI·XLE·XAU·BTC·TMF·SPY 헤지)만 모은다.
 수익률 기준은 운용 기준금액(rebalance.sizing_base)이다.
 
     python -m engine.live_report          # BFut 키로 읽어 latest.json 의 live_book 갱신
@@ -420,6 +420,7 @@ SECTOR_LABEL = {
     "XBI": "바이오",
     "XLE": "에너지",
     "XAU": "금",
+    "BTC": "비트코인",
     "TMF": "장기국채",
     "SPY": "시장 헤지(S&P500 숏)",
 }
