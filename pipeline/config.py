@@ -28,6 +28,8 @@ MARKET_HEDGE = "SPY"
 MARKET_HEDGE_YAHOO = "SPY"
 MARKET_HEDGE_LOOKBACK = 10
 MARKET_HEDGE_RATIO = 1.0
+# 추세 이탈(2026-12-06~): 직전 완료 월까지 이 기간 수익이 마이너스인 슬리브는 0(현금). 0 이면 끈다. pipeline/trend.py
+TREND_EXIT_LOOKBACK = 10
 TRADE_ORDER = SLEEVE_ORDER + [MARKET_HEDGE]
 SYMBOLS = {code: code + "USDT" for code in TRADE_ORDER}
 

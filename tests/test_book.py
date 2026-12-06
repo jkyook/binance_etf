@@ -5,6 +5,7 @@ import math
 import os
 import sys
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -160,6 +161,23 @@ def _with_history(sleeves, hedge=-0.6):
         copy["history_basket"] = hist[code]
         out[code] = copy
     return out
+
+
+def _no_trend_exit(sleeve, asof, months=10):
+    return {"trail": 0.1, "month": "", "lookback": months, "exit": False}
+
+
+_TREND_PATCH = mock.patch("pipeline.book.sleeve_trail", _no_trend_exit)
+
+
+def setUpModule():
+    # 합성 이력은 사인파라 10개월 수익이 자주 음수다. 추세 이탈과 무관한 장부 시험에서는 끄고,
+    # 추세 이탈은 아래 전용 시험에서 따로 본다.
+    _TREND_PATCH.start()
+
+
+def tearDownModule():
+    _TREND_PATCH.stop()
 
 
 class BookTests(unittest.TestCase):
@@ -996,6 +1014,54 @@ class BookTests(unittest.TestCase):
         self.assertEqual(hedged["market_hedge_share"], 1.0)
         # SPY 가 계속 빠지니 숏이 수익을 더한다.
         self.assertGreater(sum(hedged["order"]), sum(plain["order"]))
+
+    def test_trend_exit_reads_last_complete_month_only(self):
+        from pipeline.trend import sleeve_trail
+
+        sleeve = {"history_basket": [
+            {"d": "2026-01-30", "v": 100.0},
+            {"d": "2026-11-28", "v": 95.0},
+            {"d": "2026-12-05", "v": 130.0},  # 진행 중인 12월은 쓰지 않는다
+        ]}
+        info = sleeve_trail(sleeve, "2026-12-06")
+        self.assertEqual(info["month"], "2026-11")
+        self.assertAlmostEqual(info["trail"], -0.05)
+        self.assertTrue(info["exit"])
+        sleeve["history_basket"][1]["v"] = 101.0
+        self.assertFalse(sleeve_trail(sleeve, "2026-12-06")["exit"])
+        # 자료가 없으면 비우지 않는다.
+        self.assertFalse(sleeve_trail({"history_basket": []}, "2026-12-06")["exit"])
+
+    def test_trend_exit_zeroes_sleeve_keeps_cash_and_shrinks_spy_hedge(self):
+        sleeves = _with_history({code: _sleeve(0.05, 0.05, ic=0.1) for code in SLEEVE_ORDER})
+        before = build_book(sleeves, _marks(), "2026-11-29", "t")
+
+        def fake(sleeve, asof, months=10):
+            down = sleeve is sleeves["DRAM"]
+            return {"trail": -0.1 if down else 0.1, "month": "2026-10", "lookback": months, "exit": down}
+
+        down_market = {"levels": {"2026-10": 100.0, "2025-12": 110.0}}
+        with mock.patch("pipeline.book.sleeve_trail", fake):
+            book = build_book(sleeves, _marks(), "2026-11-29", "t", market=down_market)
+        self.assertEqual(book["weights"]["DRAM"], 0.0)
+        # 비운 비중은 다른 슬리브로 옮기지 않는다(현금).
+        for code in SLEEVE_ORDER:
+            if code != "DRAM":
+                self.assertAlmostEqual(book["weights"][code], before["weights"][code])
+        card = next(c for c in book["sleeves"] if c["code"] == "DRAM")
+        self.assertIn("하락 추세", card["blocked"])
+        # SPY 헤지는 남은 주식 비중 합만큼만.
+        rest = sum(book["weights"][c] for c in EQUITY_SLEEVES)
+        self.assertAlmostEqual(book["weights"]["SPY"], -rest)
+        self.assertEqual(check_book(book, "2026-11-29"), [])
+
+    def test_walk_forward_trend_exit_lowers_gross(self):
+        returns = monthly_returns(_with_history({code: _sleeve(0.05, 0.05, ic=0.1) for code in SLEEVE_ORDER}))
+        on = walk_forward(returns)
+        off = walk_forward(returns, trend_months=0)
+        self.assertEqual(off["trend_exit_avg"], 0.0)
+        self.assertGreater(on["trend_exit_avg"], 0.0)
+        self.assertLess(on["gross_avg"], off["gross_avg"])
 
 
 if __name__ == "__main__":
