@@ -51,10 +51,14 @@ def _horizon(raw: Dict[str, Any], months: int) -> Dict[str, Any]:
 
 def prepare(asof: Optional[str] = None) -> str:
     """사이트 분석 원문 요지 + 정량 전망 + 실전 기록 + 현재 장부를 한 파일로."""
-    from pipeline.track import build_track
+    from pipeline.track import build_track, load_prices, review_history
 
     asof = asof or _today()
     track = build_track()
+    try:
+        history = review_history(asof, load_prices(offline=True))
+    except Exception as exc:  # 되돌아보기 자료가 없어도 판단은 진행
+        history = [{"error": "지난 판단 되돌아보기 실패: %r" % exc}]
     book = {}
     if os.path.exists(BOOK_PATH):
         with open(BOOK_PATH, "r", encoding="utf-8") as handle:
@@ -138,6 +142,7 @@ def prepare(asof: Optional[str] = None) -> str:
         },
         "track_cross": track.get("cross"),
         "track_review": track.get("review"),
+        "review_history": history,
         "sleeves": sleeves,
     }
     os.makedirs(REVIEW_DIR, exist_ok=True)

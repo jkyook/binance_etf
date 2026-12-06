@@ -159,6 +159,80 @@ def review_rows() -> Dict[Tuple[str, str], float]:
     return out
 
 
+
+def review_history(
+    asof: str,
+    prices: Dict[str, Dict[str, float]],
+    limit: int = 10,
+) -> List[Dict[str, Any]]:
+    """최근 판단(asof 이전 limit 건)의 배수·이유와 그 뒤 지금까지의 실제 수익을 나란히.
+
+    판단 날짜 직전 미국 종가 → 가장 최근 종가. 아직 기간이 짧아 노이즈가 크다(성적표가 아니라 되돌아보기용).
+    상대 수익 = 그 상품 수익 − 일곱 상품 평균. 배수 > 1 이면 상대 수익 > 0 이 맞은 것.
+    """
+    if not os.path.isdir(REVIEW_DIR):
+        return []
+    names = sorted(
+        n for n in os.listdir(REVIEW_DIR)
+        if n[:4].isdigit() and n.endswith(".json") and n[:10] < asof
+    )[-limit:]
+    out: List[Dict[str, Any]] = []
+    for name in reversed(names):
+        try:
+            with open(os.path.join(REVIEW_DIR, name), "r", encoding="utf-8") as handle:
+                review = json.load(handle)
+        except (OSError, ValueError):
+            continue
+        date = name[:10]
+        real: Dict[str, Tuple[float, str, str]] = {}
+        for code in SLEEVE_ORDER:
+            series = prices.get(code) or {}
+            days = sorted(series)
+            start = _start_index(days, date)
+            if start is None or start >= len(days) - 1:
+                continue
+            real[code] = (series[days[-1]] / series[days[start]] - 1.0, days[start], days[-1])
+        # 일곱 상품 수익이 다 있어야 평균 대비 상대 수익을 낸다(일부만 있으면 평균이 왜곡된다)
+        mean = (sum(v[0] for v in real.values()) / len(real)) if len(real) == len(SLEEVE_ORDER) else None
+        rows: Dict[str, Any] = {}
+        mults, rels, hits = [], [], []
+        for code in SLEEVE_ORDER:
+            row = (review.get("sleeves") or {}).get(code) or {}
+            mult = num(row.get("multiplier"))
+            item: Dict[str, Any] = {
+                "multiplier": mult,
+                "stance": row.get("stance"),
+                "why": (row.get("why") or "")[:160],
+                "our_view": (row.get("our_view") or "")[:160],
+            }
+            if code in real:
+                ret, d0, d1 = real[code]
+                item["real"] = round(ret, 4)
+                item["from"], item["to"] = d0, d1
+            if code in real and mean is not None:
+                item["rel"] = round(real[code][0] - mean, 4)
+                if mult is not None:
+                    mults.append(mult)
+                    rels.append(ret - mean)
+                    if abs(mult - 1.0) >= 0.02:
+                        call = (mult > 1.0) == (ret - mean > 0)
+                        item["call"] = "맞음" if call else "틀림"
+                        hits.append(call)
+            rows[code] = item
+        out.append(
+            {
+                "date": date,
+                "headline": review.get("headline"),
+                "days": (len([d for d in sorted((prices.get(SLEEVE_ORDER[0]) or {})) if d > date])),
+                "rank_ic": _spearman(mults, rels),
+                "calls": len(hits),
+                "hit": (sum(1 for h in hits if h) / len(hits)) if hits else None,
+                "sleeves": rows,
+            }
+        )
+    return out
+
+
 # ---------------------------------------------------------------- 채점
 def _start_index(days: List[str], base: str) -> Optional[int]:
     """기준 종가 날짜(없으면 그 이전 마지막 거래일)의 위치."""

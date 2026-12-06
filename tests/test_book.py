@@ -1,6 +1,7 @@
 """배분 규칙이 점예측을 그대로 사지 않는지 확인한다."""
 from __future__ import annotations
 
+import json
 import math
 import os
 import sys
@@ -1091,6 +1092,32 @@ class BookTests(unittest.TestCase):
         simple["XAU"] = list(path)
         self.assertEqual(exits_at(simple, 10, depth=0.0), ["DRAM", "XAU"])
         self.assertEqual(exits_at(simple, 10, depth=0.2), ["XAU"])
+
+    def test_review_history_scores_past_calls_against_mean(self):
+        import tempfile
+        from pipeline import track
+
+        with tempfile.TemporaryDirectory() as tmp:
+            mults = {code: 1.0 for code in SLEEVE_ORDER}
+            mults["DRAM"], mults["ARTY"] = 1.2, 0.8
+            review = {"date": "2026-12-01", "headline": "h",
+                      "sleeves": {c: {"multiplier": m, "stance": "동의", "why": "w"} for c, m in mults.items()}}
+            with open(os.path.join(tmp, "2026-12-01.json"), "w", encoding="utf-8") as handle:
+                json.dump(review, handle)
+            prices = {c: {"2026-11-30": 100.0, "2026-12-04": 100.0} for c in SLEEVE_ORDER}
+            prices["DRAM"]["2026-12-04"] = 110.0  # 평균보다 오름 → 1.2 맞음
+            prices["ARTY"]["2026-12-04"] = 105.0  # 평균보다 오름 → 0.8 틀림
+            with mock.patch.object(track, "REVIEW_DIR", tmp):
+                out = track.review_history("2026-12-05", prices)
+                self.assertEqual(track.review_history("2026-12-01", prices), [])
+        self.assertEqual(len(out), 1)
+        rows = out[0]["sleeves"]
+        self.assertEqual(rows["DRAM"]["call"], "맞음")
+        self.assertEqual(rows["ARTY"]["call"], "틀림")
+        self.assertNotIn("call", rows["XBI"])
+        self.assertAlmostEqual(rows["DRAM"]["rel"], 0.10 - 0.15 / 7, places=4)
+        self.assertEqual(out[0]["calls"], 2)
+        self.assertAlmostEqual(out[0]["hit"], 0.5)
 
 
 if __name__ == "__main__":

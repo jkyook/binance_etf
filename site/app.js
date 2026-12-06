@@ -1574,6 +1574,8 @@
     document.getElementById("reviewHeadline").textContent = review.present ? (review.headline || "") : "오늘은 독립 종합 판단이 없어 사이트 전망과 기록 검증만으로 배분했습니다.";
     document.getElementById("reviewSummary").textContent = review.summary || "";
     document.getElementById("reviewVerdict").textContent = review.track_verdict ? "기록 검증 판단: " + review.track_verdict : "";
+    var selfEl = document.getElementById("reviewSelf");
+    if (selfEl) selfEl.textContent = review.self_check ? "지난 판단 되돌아보기: " + review.self_check : "";
     fillTable("reviewTbl", ["상품", "사이트 결론", "판단", "독립 시각", "판단 배수", "반영 배수", "최종 조정"], sleeves.map(function (card) {
       var rv = card.review || {};
       function x(v) { return v == null ? "—" : Number(v).toFixed(2); }

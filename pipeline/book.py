@@ -434,7 +434,7 @@ def _review_public(
 ) -> Dict[str, Any]:
     out: Dict[str, Any] = {"present": bool(review), "weight": weight, "weight_note": note}
     if review:
-        for key in ("date", "headline", "summary", "track_verdict", "cross_checks", "portfolio_risks", "watch"):
+        for key in ("date", "headline", "summary", "track_verdict", "self_check", "cross_checks", "portfolio_risks", "watch"):
             out[key] = review.get(key)
     return out
 
