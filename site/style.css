@@ -373,3 +373,8 @@ canvas { cursor: crosshair; }
 .review-sleeve .ev { font-size: 12px; color: var(--ink2); }
 .review-sleeve .ev a { color: var(--accent); word-break: break-all; }
 .tbl td.wrap { white-space: normal; min-width: 180px; text-align: left; }
+
+/* 과거 검증 안의 소제목(시장 지수와 비교·헤지펀드와 비교·기간 수익률·위험 지표) 사이를 띄운다. */
+#factDetail > h3 { margin: 36px 0 10px; padding-top: 18px; border-top: 1px solid var(--line); }
+#factDetail > h3:first-of-type { margin-top: 12px; padding-top: 0; border-top: none; }
+#factDetail > .table-wrap + .note { margin-top: 10px; line-height: 1.7; }
