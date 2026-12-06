@@ -39,6 +39,10 @@ TREND_EXIT_FLOOR = 0.025
 # 개선은 작다(노이즈 수준). 0 이면 끈다. VIX·SPY 낙폭 기반 재진입·헤지 해제는 2008년 낙폭 −24% 로 나빠 쓰지 않음.
 TREND_REENTRY_DEPTH = 0.20
 TREND_REENTRY_FAST = 3
+# 금리 추세 조건(2026-12-06~): 10년물이 직전 완료 월까지 12개월 +0.25%p 이상 오르면 TMF 위험 예산 0. LOOKBACK 0 이면 끔. pipeline/rates.py
+RATE_GATE_YAHOO = "^TNX"
+RATE_GATE_LOOKBACK = 12
+RATE_GATE_RISE = 0.25
 TRADE_ORDER = SLEEVE_ORDER + [MARKET_HEDGE]
 SYMBOLS = {code: code + "USDT" for code in TRADE_ORDER}
 

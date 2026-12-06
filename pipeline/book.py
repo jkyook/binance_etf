@@ -2,6 +2,7 @@
 
 1. 위험균등: 과거 36개월 월간 바스켓 수익으로 변동성·상관을 재고 롱온리 위험균등.
    TMF 는 같은 36개월 주식 슬리브와의 상관이 낮을수록 위험 예산을 크게 준다(-0.2 이하 100%, +0.1 이상 0).
+   금리 추세 조건(2026-12-06~): 10년물이 12개월 +0.25%p 이상 올랐으면 TMF 예산 0(rates).
 2. 가감: 사이트 전망 배수(0.4~1.6) × 펀딩 배수(0~1.2). 합쳐서 0~1.6.
 3. 구성: 가감 뒤 합 100%로 다시 나눈 일곱 상품의 섞는 비율.
 4. 주문: 목표 비중을 그대로 쓴다(총노출·종목·변동성 축소 한도 해제). 과거 성과 곡선은 이어서 기록.
@@ -62,6 +63,7 @@ from pipeline.risk import (
     window_stats,
 )
 from pipeline.trend import sleeve_trail
+from pipeline import rates as rate_mod
 from pipeline.signals import (
     annual_mu,
     carry_multiplier,
@@ -150,6 +152,7 @@ def build_book(
     track: Optional[Dict[str, Any]] = None,
     review: Optional[Dict[str, Any]] = None,
     market: Optional[Dict[str, Any]] = None,
+    rates: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     by_code = (track or {}).get("by_code") or {}
     prepared = [
@@ -166,7 +169,8 @@ def build_book(
         for row in prepared
     }
     hedge_corr = stats["hedge_corr"] if stats else None
-    base_info = base_allocation(vols, corr, hedge_corr)
+    rate_info = rate_mod.rate_gate(rates, asof)
+    base_info = base_allocation(vols, corr, hedge_corr, rate_info["block"])
     base = base_info["weights"]
 
     traded_raw: Dict[str, float] = {}
@@ -205,7 +209,12 @@ def build_book(
             blocked = "분석일이 3일을 넘겨 이 슬리브 비중을 0으로 둡니다."
         elif code == HEDGE_SLEEVE and not base_info["hedge_on"]:
             multiplier = 0.0
-            if hedge_corr is None:
+            if base_info.get("rate_block"):
+                blocked = (
+                    "미국 10년물 금리가 %d개월 동안 %+.2f%%p(%s 말 %.2f%%) 올라 기준 %+.2f%%p 이상이라 금리 상승기로 보고 TMF를 담지 않습니다."
+                    % (rate_info["lookback"], rate_info["change"], rate_info["month"], rate_info["level"] or 0, rate_info["threshold"])
+                )
+            elif hedge_corr is None:
                 blocked = "주식 슬리브와의 상관을 잴 표본이 없어 헤지로 넣지 않습니다."
             else:
                 blocked = (
@@ -350,14 +359,15 @@ def build_book(
     mu_raw_map = {card["code"]: card["mu_raw"] for card in cards}
     mu_map = {card["code"]: card["mu"] for card in cards}
     spy_rets = market_hedge.monthly_returns(market, returns["ends"]) if returns else None
-    wf = walk_forward(returns, funding, hedge=spy_rets) if returns else None
+    blocks = rate_mod.blocks_at(rates, returns["ends"]) if returns else None
+    wf = walk_forward(returns, funding, hedge=spy_rets, rate_blocks=blocks) if returns else None
     if wf:
         hedge_info["backtest_share"] = wf.get("market_hedge_share")
         hedge_info["backtest_avg"] = wf.get("market_hedge_avg")
     factsheet = build_factsheet(
         wf, mix, weights, mu_raw_map, mu_map, funding, mix_vol, pvol
     )
-    factsheet["proxy"] = _proxy_check(proxy, sleeves, funding, factsheet.get("path"), market)
+    factsheet["proxy"] = _proxy_check(proxy, sleeves, funding, factsheet.get("path"), market, rates)
     if wf:
         factsheet["years"] = _year_returns(wf["order_net"], wf["ends"])
     order_book = factsheet["books"]["order"]
@@ -412,6 +422,7 @@ def build_book(
             "hedge_corr_full": HEDGE_CORR_FULL,
             "hedge_corr_zero": HEDGE_CORR_ZERO,
             "hedge_scale": base_info.get("hedge_scale", 0.0),
+            "rate_gate": rate_info,
             "base_weights": base,
             "mix_weights": mix,
             "risk_contrib": risk_contributions(mix, vols, corr),
@@ -451,12 +462,14 @@ def _proxy_check(
     funding: Dict[str, float],
     path: Optional[Dict[str, Any]],
     market: Optional[Dict[str, Any]] = None,
+    rates: Optional[Dict[str, Any]] = None,
 ) -> Optional[Dict[str, Any]]:
     """같은 규칙을 실제 지수(생존편향 없음)에 돌린 결과. 본 검증 경로에 선도 얹는다."""
     psl = proxy_sleeves(proxy, sleeves)
     returns = monthly_returns(psl) if psl else None
     spy_rets = market_hedge.monthly_returns(market, returns["ends"]) if returns else None
-    wf = walk_forward(returns, funding, hedge=spy_rets) if returns else None
+    blocks = rate_mod.blocks_at(rates, returns["ends"]) if returns else None
+    wf = walk_forward(returns, funding, hedge=spy_rets, rate_blocks=blocks) if returns else None
     if not wf:
         return None
     ends = wf["ends"]
@@ -519,6 +532,7 @@ RULES = [
     "선물을 들고 내는 보유비용(펀딩)이 크면 비중을 줄입니다(조정 배수 0~1.2). 전망 조정과 비용 조정을 합쳐 1.6배를 넘기지 않습니다. (가정 수익÷위험 %.1f 기준)"
     % PRIOR_SHARPE,
     "추세 이탈(2026-12-06~): 직전 달 말 기준 10개월 수익이 마이너스인 상품은 비중을 2.5%만 남기고 나머지는 현금으로 둡니다(다른 상품으로 옮기지 않음, 2.5% 하한은 반등을 덜 놓치려는 것으로 지수 대용 검증에서 샤프 0.95→0.98, 최대 낙폭 −11.7%→−13.6%). 플러스로 돌아서면 다시 담습니다. 2003~2026년 검증(사이트 이력)에서 연수익 16.3%→13.0%, 수익÷위험은 거의 같고(1.22→1.21), 최대 낙폭이 −25.2%→−12.1%, 2022년 1~10월 손실이 −24.9%→−7.5%로 줄었습니다. 실제 지수로 돌린 검증에서도 최대 낙폭 −23.5%→−13.4%입니다. 대가는 빠졌다 바로 반등하는 장(2011년 등)에서 반등을 놓치는 것입니다. 다만 주식 4종이 10개월 −20% 이하로 깊게 빠진 뒤 최근 3개월이 플러스로 돌아서면 공포 바닥 반등을 덜 놓치도록 일찍 다시 담습니다(조기 재진입, 지수 대용 검증에서 최대 낙폭 −13.4%→−11.7%).",
+    "금리 추세 조건(2026-12-06~): 직전 달 말 기준 미국 10년물 금리가 12개월 동안 0.25%p 이상 올랐으면 TMF(장기채 3배)를 담지 않습니다. 금리 급등기(2022년)에 TMF가 크게 빠지는 것을 막기 위한 것이고, 폭락장에서는 보통 금리가 내려 이 조건이 꺼지므로 위기 헤지 역할은 남습니다. 2003~2026년 실제 지수 검증에서 수익÷위험은 같고(0.98), 최대 낙폭 −13.6%→−11.0%, 2022년 손실 −11.2%→−6.3%로 줄었습니다.",
     "시장 헤지: 직전 달 말 기준 SPY 10개월 수익이 마이너스(미국장 하락 추세)면 추세 이탈 뒤 남은 주식 4종(DRAM·ARTY·XBI·XLE) 비중 합만큼 SPY를 숏하고, 플러스면 끕니다. 2003~2026년 검증에서 수익은 거의 같고(연 17.5%→17.4%) 최대 낙폭이 −27.7%→−21.9%로 줄었습니다. 효과는 2008년 같은 큰 하락장에 몰려 있어 평소에는 꺼져 있습니다. 개별 상품을 숏하는 방식은 검증에서 오히려 나빠 쓰지 않습니다.",
     "조정이 끝난 목표 비중을 그대로 주문합니다. 총노출·종목·연 흔들림 축소 한도는 해제되어 있습니다(2026-12-01~). 이전 운용 기록·손익 곡선은 이어서 표시합니다.",
     "목표와 지금 보유의 차이가 아주 작으면(지갑의 1%p 또는 최소 주문 금액 미만) 거래하지 않습니다. 목표가 0이면 항상 닫습니다.",
@@ -585,7 +599,11 @@ def _stance(
             % (base_info.get("hedge_scale", 0) * 100)
         )
         if base_info["hedge_on"]
-        else "TMF는 최근 주식과 같이 움직여 이번에는 담지 않았습니다."
+        else (
+            "TMF는 10년물 금리가 12개월 동안 올라 금리 상승기라 이번에는 담지 않았습니다."
+            if base_info.get("rate_block")
+            else "TMF는 최근 주식과 같이 움직여 이번에는 담지 않았습니다."
+        )
     )
     old = [
         "%s %d일 전" % (c["code"], c["age_days"])

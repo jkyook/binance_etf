@@ -24,6 +24,7 @@ if ROOT not in sys.path:
 
 from pipeline.proxy import load_proxy  # noqa: E402
 from pipeline import market_hedge  # noqa: E402
+from pipeline.rates import load_rates  # noqa: E402
 from pipeline.review import load_review  # noqa: E402
 from pipeline.track import build_track  # noqa: E402
 from pipeline.book import (  # noqa: E402
@@ -344,6 +345,7 @@ def run(offline: bool) -> Dict[str, Any]:
         track=build_track(offline),
         review=load_review(asof),
         market=market_hedge.load_levels(offline),
+        rates=load_rates(offline),
     )
     mark_prices = {
         code: float((marks.get(code) or {}).get("mark") or 0)

@@ -288,10 +288,15 @@ def base_allocation(
     vols: Dict[str, float],
     corr: Dict[str, Dict[str, float]],
     hedge_corr: Optional[float],
+    rate_block: bool = False,
 ) -> Dict[str, Any]:
-    """TMF 위험 예산을 상관으로 정한 뒤 위험균등. 기대수익은 넣지 않는다."""
+    """TMF 위험 예산을 상관으로 정한 뒤 위험균등. 기대수익은 넣지 않는다.
+
+    rate_block(금리 추세 조건, pipeline/rates.py)이면 상관과 상관없이 TMF 예산 0.
+    """
     codes = list(SLEEVE_ORDER)
-    scale = hedge_scale(hedge_corr)
+    corr_scale = hedge_scale(hedge_corr)
+    scale = 0.0 if rate_block else corr_scale
     if scale <= 0:
         codes = [code for code in codes if code != HEDGE_SLEEVE]
     budgets = {code: 1.0 for code in codes}
@@ -302,4 +307,6 @@ def base_allocation(
         "hedge_on": scale > 0,
         "hedge_scale": scale,
         "hedge_corr": hedge_corr,
+        "corr_scale": corr_scale,
+        "rate_block": bool(rate_block),
     }

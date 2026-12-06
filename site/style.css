@@ -383,3 +383,20 @@ canvas { cursor: crosshair; }
 /* 전망 검증 카드의 「기록 검증」 접기 줄 */
 .track-head { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
 #trackTitle:hover { text-decoration: underline; }
+
+/* 규칙 검토 기록 */
+.rs-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 14px; }
+.rs-tab { display: inline-flex; align-items: center; gap: 6px; background: none; border: 1px solid var(--line); color: var(--ink2); border-radius: 999px; padding: 5px 12px; font-size: 13px; cursor: pointer; }
+.rs-tab:hover { border-color: var(--accent); color: var(--accent); }
+.rs-tab.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.rs-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); flex: none; }
+.rs-dot.agree { background: var(--up); }
+.rs-dot.partial { background: var(--warn); }
+.rs-dot.against { background: var(--down); }
+.rs-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+.rs-head h3 { margin: 0; }
+.rs-q { color: var(--ink2); margin: 6px 0 4px; }
+.rs-a { margin: 0 0 12px; font-weight: 500; }
+.rs-points { margin: 8px 0 0; padding-left: 18px; color: var(--ink2); font-size: 13px; }
+.rs-points li { margin: 3px 0; }
+.rs-rule { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }

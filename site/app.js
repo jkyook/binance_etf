@@ -2004,6 +2004,65 @@
     if (window.__book) paintCharts(window.__book);
   });
 
+  // 「규칙 검토 기록」: 규칙을 바꾸기 전 돌린 검증들. 정적 파일(research.json)을 버튼으로 하나씩 보여 준다.
+  var VERDICT_CLS = { "채택": "agree", "일부 채택": "partial", "기각": "against" };
+  function renderResearch(data) {
+    var items = (data && data.items) || [];
+    var tabs = document.getElementById("researchTabs");
+    var panel = document.getElementById("researchPanel");
+    if (!tabs || !panel || !items.length) return;
+    var asOf = document.getElementById("researchAsOf");
+    if (asOf) asOf.textContent = items.length + "건 · " + (data.updated || "");
+    var adopted = items.filter(function (it) { return it.verdict !== "기각"; }).length;
+    var lead = document.getElementById("researchLead");
+    if (lead) lead.textContent = "규칙을 바꾸기 전에 돌린 검증 " + items.length + "건 — 채택 " + adopted + " · 기각 " + (items.length - adopted) + ". 항목을 눌러 근거 숫자를 봅니다.";
+    function show(index) {
+      var it = items[index];
+      Array.prototype.forEach.call(tabs.children, function (b, i) {
+        b.classList.toggle("active", i === index);
+        b.setAttribute("aria-selected", i === index ? "true" : "false");
+      });
+      panel.innerHTML = "";
+      var head = el("div", "rs-head");
+      head.appendChild(el("h3", null, it.title));
+      head.appendChild(el("span", "pill " + (VERDICT_CLS[it.verdict] || ""), it.verdict));
+      head.appendChild(el("span", "muted", it.date || ""));
+      panel.appendChild(head);
+      panel.appendChild(el("p", "rs-q", "질문 · " + it.question));
+      panel.appendChild(el("p", "rs-a", it.answer));
+      if (it.headers && it.rows) {
+        var wrap = el("div", "table-wrap");
+        var table = el("table", "tbl");
+        table.id = "researchTbl";
+        wrap.appendChild(table);
+        panel.appendChild(wrap);
+        fillTable("researchTbl", it.headers, it.rows);
+      }
+      if (it.basis) panel.appendChild(el("p", "note", "검증: " + it.basis));
+      if (it.points && it.points.length) {
+        var ul = el("ul", "rs-points");
+        it.points.forEach(function (pt) { ul.appendChild(el("li", null, pt)); });
+        panel.appendChild(ul);
+      }
+      if (it.rule) panel.appendChild(el("p", "note rs-rule", "적용: " + it.rule));
+    }
+    tabs.innerHTML = "";
+    items.forEach(function (it, i) {
+      var b = el("button", "rs-tab");
+      b.type = "button";
+      b.setAttribute("role", "tab");
+      b.appendChild(el("span", "rs-dot " + (VERDICT_CLS[it.verdict] || "")));
+      b.appendChild(document.createTextNode(it.title));
+      b.addEventListener("click", function () { show(i); });
+      tabs.appendChild(b);
+    });
+    show(items.length - 1);
+  }
+  fetch("research.json?t=" + Date.now())
+    .then(function (res) { return res.ok ? res.json() : null; })
+    .then(renderResearch)
+    .catch(function () { /* 검토 기록이 없어도 장부는 그대로 */ });
+
   fetch("data/latest.json?t=" + Date.now())
     .then(function (res) {
       if (!res.ok) throw new Error("latest.json " + res.status);

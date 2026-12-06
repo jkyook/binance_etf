@@ -3,6 +3,7 @@
 사이트 전망은 과거 기록이 없어 넣지 않는다. 검증하는 것은 위험균등·TMF 조건·한도·비용이다.
 펀딩은 오늘 추정치를 과거 전 기간에 적용한 스트레스 값이다.
 추세 이탈(trend.exits_at): 직전 10개월 수익이 마이너스인 슬리브는 하한(TREND_EXIT_FLOOR)만 남기고 현금. trend_months=0 이면 끈다.
+rate_blocks(rates.blocks_at)를 주면 그 달 TMF 위험 예산을 0으로 둔다(금리 추세 조건).
 hedge(SPY 월수익)를 주면 조건부 시장 헤지(직전 10개월 SPY 수익 < 0 이면 주식 비중만큼 숏)를 주문 경로에 더한다.
 """
 from __future__ import annotations
@@ -32,6 +33,7 @@ def walk_forward(
     trend_months: Optional[int] = None,
     reentry_depth: Optional[float] = None,
     exit_floor: Optional[float] = None,
+    rate_blocks: Optional[List[bool]] = None,
 ) -> Optional[Dict[str, Any]]:
     simple = returns["simple"]
     ends = returns["ends"]
@@ -52,11 +54,14 @@ def walk_forward(
     sleeve_w: Dict[str, List[float]] = {code: [] for code in SLEEVE_ORDER}
     turnover = 0.0
     exit_count = 0
+    rate_block_count = 0
     trend = TREND_EXIT_LOOKBACK if trend_months is None else trend_months
     floor = TREND_EXIT_FLOOR if exit_floor is None else exit_floor
     for index in range(look, len(ends)):
         stats = window_stats(simple, index, look, returns.get("avail"))
-        base = base_allocation(stats["vol"], stats["corr"], stats["hedge_corr"])
+        block = bool(rate_blocks and index < len(rate_blocks) and rate_blocks[index])
+        rate_block_count += int(block)
+        base = base_allocation(stats["vol"], stats["corr"], stats["hedge_corr"], block)
         target = scale_weights(base["weights"], stats["vol"], stats["corr"])
         exits = exits_at(simple, index, returns.get("avail"), trend, reentry_depth)
         for code in exits:
@@ -125,6 +130,7 @@ def walk_forward(
         "market_hedge_share": sum(1 for w in hedge_w if w < 0) / float(months),
         "market_hedge_avg": sum(hedge_w) / months,
         "trend_exit_avg": exit_count / float(months),
+        "rate_block_share": rate_block_count / float(months),
         "gross_avg": sum(gross_w) / months,
         "weight_avg": {code: sum(v) / months for code, v in sleeve_w.items()},
         "look": look,

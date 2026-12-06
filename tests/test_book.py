@@ -1125,6 +1125,35 @@ class BookTests(unittest.TestCase):
         self.assertEqual(out[0]["calls"], 2)
         self.assertAlmostEqual(out[0]["hit"], 0.5)
 
+    def test_rate_gate_blocks_tmf_budget(self):
+        from pipeline.rates import blocks_at, rate_gate
+
+        data = {"levels": {"2025-10": 4.0, "2026-10": 4.3, "2026-11": 4.1, "2025-11": 4.0}}
+        on = rate_gate(data, "2026-11-20")  # 2026-10 말: 12개월 +0.30%p
+        self.assertTrue(on["block"])
+        self.assertAlmostEqual(on["change"], 0.3)
+        self.assertFalse(rate_gate(data, "2026-12-03")["block"])  # 2026-11 말: +0.10%p
+        self.assertFalse(rate_gate({}, "2026-12-03")["block"])
+        self.assertFalse(rate_gate(data, "2026-11-20", months=0)["block"])
+        self.assertEqual(blocks_at(data, ["2026-10", "2026-11", "2026-12"]), [False, True, False])
+
+        returns = monthly_returns(_with_history({code: _sleeve(0.05, 0.05, ic=0.1) for code in SLEEVE_ORDER}))
+        stats = window_stats(returns["simple"], len(returns["ends"]), 36, returns.get("avail"))
+        free = base_allocation(stats["vol"], stats["corr"], -0.5)
+        shut = base_allocation(stats["vol"], stats["corr"], -0.5, rate_block=True)
+        self.assertGreater(free["weights"]["TMF"], 0.0)
+        self.assertEqual(shut["weights"].get("TMF", 0.0), 0.0)
+        self.assertFalse(shut["hedge_on"])
+        self.assertTrue(shut["rate_block"])
+
+        sleeves = _with_history({code: _sleeve(0.05, 0.05, ic=0.1) for code in SLEEVE_ORDER})
+        rising = {"levels": {"2025-10": 3.0, "2026-10": 4.0}}
+        book = build_book(sleeves, _marks(), "2026-11-29", "t", rates=rising)
+        self.assertEqual(book["weights"]["TMF"], 0.0)
+        card = next(c for c in book["sleeves"] if c["code"] == "TMF")
+        self.assertIn("10년물", card["blocked"])
+        self.assertEqual(check_book(book, "2026-11-29"), [])
+
 
 if __name__ == "__main__":
     unittest.main()
