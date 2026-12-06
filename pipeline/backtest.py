@@ -2,7 +2,7 @@
 
 사이트 전망은 과거 기록이 없어 넣지 않는다. 검증하는 것은 위험균등·TMF 조건·한도·비용이다.
 펀딩은 오늘 추정치를 과거 전 기간에 적용한 스트레스 값이다.
-추세 이탈(trend.exits_at): 직전 10개월 수익이 마이너스인 슬리브는 0(현금). trend_months=0 이면 끈다.
+추세 이탈(trend.exits_at): 직전 10개월 수익이 마이너스인 슬리브는 하한(TREND_EXIT_FLOOR)만 남기고 현금. trend_months=0 이면 끈다.
 hedge(SPY 월수익)를 주면 조건부 시장 헤지(직전 10개월 SPY 수익 < 0 이면 주식 비중만큼 숏)를 주문 경로에 더한다.
 """
 from __future__ import annotations
@@ -17,6 +17,7 @@ from pipeline.config import (
     MARKET_HEDGE_LOOKBACK,
     MARKET_HEDGE_RATIO,
     SLEEVE_ORDER,
+    TREND_EXIT_FLOOR,
     TREND_EXIT_LOOKBACK,
 )
 from pipeline.risk import base_allocation, port_vol, scale_weights, window_stats
@@ -30,6 +31,7 @@ def walk_forward(
     hedge: Optional[List[Optional[float]]] = None,
     trend_months: Optional[int] = None,
     reentry_depth: Optional[float] = None,
+    exit_floor: Optional[float] = None,
 ) -> Optional[Dict[str, Any]]:
     simple = returns["simple"]
     ends = returns["ends"]
@@ -51,6 +53,7 @@ def walk_forward(
     turnover = 0.0
     exit_count = 0
     trend = TREND_EXIT_LOOKBACK if trend_months is None else trend_months
+    floor = TREND_EXIT_FLOOR if exit_floor is None else exit_floor
     for index in range(look, len(ends)):
         stats = window_stats(simple, index, look, returns.get("avail"))
         base = base_allocation(stats["vol"], stats["corr"], stats["hedge_corr"])
@@ -58,7 +61,7 @@ def walk_forward(
         exits = exits_at(simple, index, returns.get("avail"), trend, reentry_depth)
         for code in exits:
             if target[code] > 0:
-                target[code] = 0.0
+                target[code] = min(target[code], floor)
                 exit_count += 1
         short = 0.0
         hedge_ret = 0.0

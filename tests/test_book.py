@@ -22,7 +22,7 @@ from engine.rebalance import (  # noqa: E402
     target_orders,
 )
 from pipeline.backtest import walk_forward  # noqa: E402
-from pipeline.config import EQUITY_SLEEVES  # noqa: E402
+from pipeline.config import EQUITY_SLEEVES, TREND_EXIT_FLOOR  # noqa: E402
 from pipeline.risk import base_allocation, monthly_returns, risk_contributions, window_stats  # noqa: E402
 from pipeline.signals import carry_multiplier, funding_estimate  # noqa: E402
 from pipeline.book import (  # noqa: E402
@@ -1044,13 +1044,17 @@ class BookTests(unittest.TestCase):
         down_market = {"levels": {"2026-10": 100.0, "2025-12": 110.0}}
         with mock.patch("pipeline.book.sleeve_trail", fake):
             book = build_book(sleeves, _marks(), "2026-11-29", "t", market=down_market)
-        self.assertEqual(book["weights"]["DRAM"], 0.0)
+        self.assertAlmostEqual(book["weights"]["DRAM"], min(before["weights"]["DRAM"], TREND_EXIT_FLOOR))
         # 비운 비중은 다른 슬리브로 옮기지 않는다(현금).
         for code in SLEEVE_ORDER:
             if code != "DRAM":
                 self.assertAlmostEqual(book["weights"][code], before["weights"][code])
         card = next(c for c in book["sleeves"] if c["code"] == "DRAM")
         self.assertIn("하락 추세", card["blocked"])
+        self.assertIn("하한", card["blocked"])
+        with mock.patch("pipeline.book.sleeve_trail", fake), mock.patch("pipeline.book.TREND_EXIT_FLOOR", 0.0):
+            zero = build_book(sleeves, _marks(), "2026-11-29", "t", market=down_market)
+        self.assertEqual(zero["weights"]["DRAM"], 0.0)
         # SPY 헤지는 남은 주식 비중 합만큼만.
         rest = sum(book["weights"][c] for c in EQUITY_SLEEVES)
         self.assertAlmostEqual(book["weights"]["SPY"], -rest)
@@ -1060,6 +1064,8 @@ class BookTests(unittest.TestCase):
         returns = monthly_returns(_with_history({code: _sleeve(0.05, 0.05, ic=0.1) for code in SLEEVE_ORDER}))
         on = walk_forward(returns)
         off = walk_forward(returns, trend_months=0)
+        floor0 = walk_forward(returns, exit_floor=0.0)
+        self.assertLessEqual(floor0["gross_avg"], on["gross_avg"])
         self.assertEqual(off["trend_exit_avg"], 0.0)
         self.assertGreater(on["trend_exit_avg"], 0.0)
         self.assertLess(on["gross_avg"], off["gross_avg"])
