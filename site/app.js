@@ -732,6 +732,33 @@
       ["수익÷위험", num2(mixH.sharpe), num2(spM.sharpe), num2(ordH.sharpe), num2(spO.sharpe)],
       ["최악 구간 손실", pct(mixH.maxdd, 1), pct(spM.maxdd, 1), pct(ordH.maxdd, 1), pct(spO.maxdd, 1)]
     ] : []);
+    // 헤지펀드 수치는 공개 보도·지수 발표를 옮긴 대략값(2026-12 확인). 확인하지 못한 칸은 —.
+    var HF = [
+      ["S&P500 (배당 포함)", "약 10~11%", "2003~", -0.37, -0.18, "주식 시장"],
+      ["헤지펀드 평균 (HFRI 종합)", "약 5~7%", "2000~", -0.19, -0.04, "업계 평균"],
+      ["추세추종 CTA (SG CTA 지수)", "4.8%", "2000~", null, 0.20, "추세추종 평균"],
+      ["추세추종 (SG Trend 지수)", "6.1%", "2000~", null, 0.27, "추세추종 상위"],
+      ["브리지워터 올웨더", "—", "", -0.20, -0.22, "위험균등(리스크 패리티)"],
+      ["시타델 웰링턴", "19.1%", "1990~", null, 0.38, "멀티전략 최상위"],
+      ["밀레니엄", "약 14%", "1989~", null, 0.12, "멀티매니저 최상위"]
+    ];
+    var yrs = sheet.years || {};
+    var pyrs = (px && px.years) || {};
+    var pNet = (px && px.order_net) || {};
+    var hfRows = [
+      ["dream-etf 시뮬 · 구성종목 바스켓", pct(netH.cagr, 1), (sheet.sample_start || "") + "~", pct(yrs["2008"], 1), pct(yrs["2022"], 1), "과거 검증(비용 차감, 수수료 없음)"],
+      ["dream-etf 시뮬 · 실제 시장지수", pct(pNet.cagr, 1), ((px && px.start) || "") + "~", pct(pyrs["2008"], 1), pct(pyrs["2022"], 1), "생존편향을 뺀 보수적 값"]
+    ].concat(HF.map(function (r) {
+      return [r[0], r[1], r[2], r[3] == null ? "—" : pct(r[3], 0), r[4] == null ? "—" : pct(r[4], 0), r[5]];
+    }));
+    fillTable("factHF", ["", "장기 연수익", "기간", "2008년", "2022년", "성격"], hfRows);
+    var hfNote = document.getElementById("factHFNote");
+    if (hfNote) {
+      hfNote.textContent = "헤지펀드는 운용보수(보통 연 2% + 수익의 20%)를 뺀 실제 성과이고, dream-etf는 운용보수 없는 과거 검증입니다. " +
+        "상품 구성과 규칙을 지금 시점에 골랐기 때문에 실전 성과는 이보다 낮을 가능성이 큽니다(과거 검증의 수익÷위험은 실전에서 30~50% 깎이는 경우가 흔합니다). " +
+        "헤지펀드 수치는 공개 보도·지수 발표를 옮긴 대략값이며 기간이 서로 다릅니다. 시타델은 2008년 주요 펀드가 약 −55%로 보도됐으나 웰링턴 단독 수치는 확인하지 못해 비웠습니다. " +
+        "SG CTA·Trend: Société Générale 지수, HFRI: HFR, 올웨더 2022: Fortune 보도, 시타델·밀레니엄: Bloomberg·언론 보도.";
+    }
     var note = document.getElementById("factNote");
     if (note) {
       note.textContent = (sheet.sample_start || "") + "부터 " + (sheet.n_months || 0) +

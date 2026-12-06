@@ -347,6 +347,8 @@ def build_book(
         wf, mix, weights, mu_raw_map, mu_map, funding, mix_vol, pvol
     )
     factsheet["proxy"] = _proxy_check(proxy, sleeves, funding, factsheet.get("path"), market)
+    if wf:
+        factsheet["years"] = _year_returns(wf["order_net"], wf["ends"])
     order_book = factsheet["books"]["order"]
     stance, headline, summary = _stance(gross, cards, base_info)
     if gross >= 0.02:
@@ -476,6 +478,24 @@ def _proxy_check(
                 for key in ("order", "mix")
             }
             out["same_period"]["start"] = start
+    out["years"] = _year_returns(wf["order_net"], ends)
+    return out
+
+
+def _year_returns(
+    rets: List[float], ends: List[str], years: Tuple[str, ...] = ("2008", "2022")
+) -> Dict[str, Optional[float]]:
+    """헤지펀드 비교용 달력연도 수익(보유비용 차감). 12개월이 다 있는 해만."""
+    out: Dict[str, Optional[float]] = {}
+    for year in years:
+        picked = [r for r, m in zip(rets, ends) if m[:4] == year]
+        if len(picked) < 12:
+            out[year] = None
+            continue
+        level = 1.0
+        for value in picked:
+            level *= 1.0 + value
+        out[year] = level - 1.0
     return out
 
 
