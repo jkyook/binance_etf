@@ -163,7 +163,7 @@ def _with_history(sleeves, hedge=-0.6):
     return out
 
 
-def _no_trend_exit(sleeve, asof, months=10):
+def _no_trend_exit(sleeve, asof, months=10, **kw):
     return {"trail": 0.1, "month": "", "lookback": months, "exit": False}
 
 
@@ -1036,7 +1036,7 @@ class BookTests(unittest.TestCase):
         sleeves = _with_history({code: _sleeve(0.05, 0.05, ic=0.1) for code in SLEEVE_ORDER})
         before = build_book(sleeves, _marks(), "2026-11-29", "t")
 
-        def fake(sleeve, asof, months=10):
+        def fake(sleeve, asof, months=10, **kw):
             down = sleeve is sleeves["DRAM"]
             return {"trail": -0.1 if down else 0.1, "month": "2026-10", "lookback": months, "exit": down}
 
@@ -1062,6 +1062,35 @@ class BookTests(unittest.TestCase):
         self.assertEqual(off["trend_exit_avg"], 0.0)
         self.assertGreater(on["trend_exit_avg"], 0.0)
         self.assertLess(on["gross_avg"], off["gross_avg"])
+
+    def test_trend_reentry_after_deep_drop_and_fast_rebound(self):
+        from pipeline.trend import exits_at, sleeve_trail
+
+        # 10개월 −30% 뒤 최근 3개월 반등: 주식 슬리브만 재진입, depth=0(꺼짐)이면 그대로 이탈
+        path = [-0.06] * 7 + [0.03, 0.03, 0.03]
+        levels, v = [], 100.0
+        for r in path:
+            v *= 1 + r
+            levels.append(v)
+        hist = [{"d": "2025-12-28", "v": 100.0}] + [
+            {"d": "2026-%02d-28" % (k + 1), "v": lv} for k, lv in enumerate(levels)
+        ]
+        sleeve = {"history_basket": hist}
+        off = sleeve_trail(sleeve, "2026-11-15", code="DRAM", depth=0.0)
+        self.assertTrue(off["exit"])
+        self.assertFalse(off["reentry"])
+        on = sleeve_trail(sleeve, "2026-11-15", code="DRAM", depth=0.2)
+        self.assertFalse(on["exit"])
+        self.assertTrue(on["reentry"])
+        self.assertGreater(on["fast"], 0)
+        self.assertTrue(sleeve_trail(sleeve, "2026-11-15", code="XAU", depth=0.2)["exit"])
+        self.assertTrue(sleeve_trail(sleeve, "2026-11-15", code="DRAM", depth=0.5)["exit"])
+
+        simple = {code: [0.01] * 10 for code in SLEEVE_ORDER}
+        simple["DRAM"] = list(path)
+        simple["XAU"] = list(path)
+        self.assertEqual(exits_at(simple, 10, depth=0.0), ["DRAM", "XAU"])
+        self.assertEqual(exits_at(simple, 10, depth=0.2), ["XAU"])
 
 
 if __name__ == "__main__":

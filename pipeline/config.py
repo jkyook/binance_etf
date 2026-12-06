@@ -30,6 +30,12 @@ MARKET_HEDGE_LOOKBACK = 10
 MARKET_HEDGE_RATIO = 1.0
 # 추세 이탈(2026-12-06~): 직전 완료 월까지 이 기간 수익이 마이너스인 슬리브는 0(현금). 0 이면 끈다. pipeline/trend.py
 TREND_EXIT_LOOKBACK = 10
+# 깊은 하락 뒤 조기 재진입(2026-12-06~ 켬): 주식 슬리브가 10개월 수익 ≤ −DEPTH 로 깊게 빠졌는데
+# 직전 FAST 개월 수익이 플러스로 돌아서면 추세 이탈을 풀어 다시 담는다. SPY 헤지는 그대로(10개월 규칙).
+# 지수 대용 2003-10~2026-11: DEPTH 0.20·FAST 3 → 연 8.3%→8.6%, 샤프 0.92→0.95, 최대낙폭 −13.4%→−11.7%(켜진 달 16).
+# 개선은 작다(노이즈 수준). 0 이면 끈다. VIX·SPY 낙폭 기반 재진입·헤지 해제는 2008년 낙폭 −24% 로 나빠 쓰지 않음.
+TREND_REENTRY_DEPTH = 0.20
+TREND_REENTRY_FAST = 3
 TRADE_ORDER = SLEEVE_ORDER + [MARKET_HEDGE]
 SYMBOLS = {code: code + "USDT" for code in TRADE_ORDER}
 

@@ -29,6 +29,7 @@ def walk_forward(
     look: int = LOOKBACK_MONTHS,
     hedge: Optional[List[Optional[float]]] = None,
     trend_months: Optional[int] = None,
+    reentry_depth: Optional[float] = None,
 ) -> Optional[Dict[str, Any]]:
     simple = returns["simple"]
     ends = returns["ends"]
@@ -54,7 +55,7 @@ def walk_forward(
         stats = window_stats(simple, index, look, returns.get("avail"))
         base = base_allocation(stats["vol"], stats["corr"], stats["hedge_corr"])
         target = scale_weights(base["weights"], stats["vol"], stats["corr"])
-        exits = exits_at(simple, index, returns.get("avail"), trend)
+        exits = exits_at(simple, index, returns.get("avail"), trend, reentry_depth)
         for code in exits:
             if target[code] > 0:
                 target[code] = 0.0

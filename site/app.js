@@ -1771,6 +1771,7 @@
       var why = el("ul", "why");
       (card.notes || []).forEach(function (note) { why.appendChild(el("li", null, note)); });
       if (card.blocked) why.appendChild(el("li", null, card.blocked));
+      if (card.trend_note) why.appendChild(el("li", null, card.trend_note));
       panel.appendChild(why);
       box.appendChild(panel);
       cards.appendChild(box);
