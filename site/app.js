@@ -732,6 +732,25 @@
       ["수익÷위험", num2(mixH.sharpe), num2(spM.sharpe), num2(ordH.sharpe), num2(spO.sharpe)],
       ["최악 구간 손실", pct(mixH.maxdd, 1), pct(spM.maxdd, 1), pct(ordH.maxdd, 1), pct(spO.maxdd, 1)]
     ] : []);
+    var pxNote = document.getElementById("factProxyNote");
+    if (pxNote) {
+      pxNote.innerHTML = "";
+      [
+        "<b>목표 vs 주문 — 비중을 어떻게 잡느냐.</b> 목표는 위험균등으로 나눈 기본 비중을 그대로 들고 있는 경우(하락장 방어 장치·거래비용 없음)이고, " +
+          "주문은 실제 방식입니다: 10개월 하락 추세 상품은 비우고(추세 이탈), 미국장이 하락 추세면 SPY를 숏하고, 수수료를 뺍니다. 펀딩비는 아래 ‘위험 지표’의 보유비용 차감 칸에서 따로 봅니다.",
+        "<b>구성종목 vs 시장지수 — 과거 가격을 어디서 가져오느냐.</b> 구성종목은 각 사이트가 지금 ETF에 든 종목으로 과거를 거꾸로 만든 바스켓이라, 살아남은 잘된 종목만 담겨 과거가 실제보다 좋아 보입니다(생존편향). " +
+          "시장지수는 그 시절 실제로 있던 지수(반도체 SOX·나스닥100·나스닥 바이오·XLE ETF)로 대신해 이 편향이 없습니다. 금·비트코인·TMF는 가격 그 자체라 양쪽이 같습니다.",
+        "<b>읽는 법.</b> 목표→주문으로 가면 연수익은 " + pct((mixH.cagr || 0) - (ordH.cagr || 0), 1, false) + "p 줄고 최악 손실은 " +
+          pct(mixH.maxdd, 0) + "에서 " + pct(ordH.maxdd, 0) + "로 줄어듭니다(추세 이탈·SPY 헤지의 효과). " +
+          "구성종목→시장지수로 가면 연수익이 " + pct((ordH.cagr || 0) - (spO.cagr || 0), 1, false) + "p 줄어드는데, 이것이 생존편향의 크기입니다. " +
+          "현실에 가장 가까운 칸은 <b>주문·시장지수</b>(연 " + pct(spO.cagr, 1, false) + ", 최악 손실 " + pct(spO.maxdd, 1) + ")입니다. 그래도 운용보수 없는 시뮬이고 상품을 지금 시점에 골랐다는 한계는 남습니다."
+      ].forEach(function (html) {
+        var p = document.createElement("p");
+        p.innerHTML = html;
+        p.style.margin = "6px 0";
+        pxNote.appendChild(p);
+      });
+    }
     // 헤지펀드 수치는 공개 보도·지수 발표를 옮긴 대략값(2026-12 확인). 확인하지 못한 칸은 —.
     var HF = [
       ["S&P500 (배당 포함)", "약 10~11%", "2003~", -0.37, -0.18, "주식 시장"],
