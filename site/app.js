@@ -1852,6 +1852,16 @@
     // 숨겨져 있던 캔버스(종이 장부 등)는 폭이 0이라 열릴 때 다시 그린다.
     if (willOpen && window.__book) paintCharts(window.__book);
   });
+  // 「기록 검증」 제목을 눌러도 옆의 보기 버튼과 같이 열고 닫는다.
+  (function () {
+    var title = document.getElementById("trackTitle");
+    var btn = document.getElementById("trackBtn");
+    if (!title || !btn) return;
+    title.addEventListener("click", function () { btn.click(); });
+    title.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); btn.click(); }
+    });
+  })();
   document.addEventListener("keydown", function (ev) {
     if (ev.key === "Escape") closeTradeWhy();
   });

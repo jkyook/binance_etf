@@ -190,9 +190,14 @@
     </div>
     <div class="table-wrap"><table class="tbl" id="reviewTbl"></table></div>
     <p class="note" id="reviewWeight"></p>
-    <h3>기록 검증</h3>
-    <div class="table-wrap"><table class="tbl" id="trackTbl"></table></div>
-    <p class="note" id="trackNote"></p>
+    <div class="card-head track-head">
+      <h3 id="trackTitle" role="button" tabindex="0" style="cursor:pointer">기록 검증 <span class="muted" style="font-size:12px;font-weight:400">사이트 전망 채점표</span></h3>
+      <button type="button" class="btn-ghost" id="trackBtn" data-detail="trackDetail" data-label="보기" aria-expanded="false">보기</button>
+    </div>
+    <div id="trackDetail" class="detail" hidden>
+      <div class="table-wrap"><table class="tbl" id="trackTbl"></table></div>
+      <p class="note" id="trackNote"></p>
+    </div>
     <div id="reviewDetail" class="detail" hidden>
       <div class="split2">
         <div><h3>사이트 간 교차 점검</h3><ul class="plain" id="crossList"></ul></div>

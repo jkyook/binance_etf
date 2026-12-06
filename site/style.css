@@ -378,3 +378,7 @@ canvas { cursor: crosshair; }
 #factDetail > h3 { margin: 36px 0 10px; padding-top: 18px; border-top: 1px solid var(--line); }
 #factDetail > h3:first-of-type { margin-top: 12px; padding-top: 0; border-top: none; }
 #factDetail > .table-wrap + .note { margin-top: 10px; line-height: 1.7; }
+
+/* 전망 검증 카드의 「기록 검증」 접기 줄 */
+.track-head { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+#trackTitle:hover { text-decoration: underline; }
