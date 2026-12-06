@@ -53,7 +53,7 @@ h3 { font-size: 15px; margin: 0; }
 .sources i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
 .sources b { font-weight: 650; }
 .sources span { color: var(--muted); font-size: 12px; }
-.flow { list-style: none; padding: 0; margin: 16px 0 4px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; counter-reset: step; }
+.flow { list-style: none; padding: 0; margin: 16px 0 4px; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; counter-reset: step; }
 .flow li { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 3px; counter-increment: step; }
 .flow li::before { content: counter(step); position: absolute; top: 10px; right: 12px; font-size: 11px; color: var(--muted); }
 .flow b { font-size: 12px; color: var(--accent); font-weight: 600; }
@@ -62,7 +62,8 @@ h3 { font-size: 15px; margin: 0; }
 .section-head { margin-top: 14px; padding-top: 18px; border-top: 1px solid var(--line); }
 .section-head h2 { font-size: 20px; letter-spacing: -.01em; }
 .section-head .lead { margin-top: 6px; font-weight: 600; color: var(--ink); }
-@media (max-width: 800px) { .flow { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* 좁은 화면에서도 다섯 칸을 한 줄로 두고, 모자라면 가로로 밀어 본다. */
+@media (max-width: 800px) { .flow { grid-template-columns: repeat(5, minmax(112px, 1fr)); overflow-x: auto; padding-bottom: 4px; } .flow li { padding: 10px 12px; } }
 .eyebrow { font-size: 12px; color: var(--accent); font-weight: 600; }
 .lead { color: var(--ink2); margin: 0; max-width: 640px; }
 .hero { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(280px, .8fr); gap: 18px; align-items: stretch; }
