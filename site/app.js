@@ -18,6 +18,14 @@
   }
 
   // 0.01%보다 작은 값은 자릿수를 늘려 "−0.00%" 같은 표시를 피한다.
+  // 브라우저 탭 제목에 운용개시 이후 수익률(기준지수)을 띄운다. 예: "▲ +1.23% · dream-etf"
+  var BASE_TITLE = document.title;
+  function setTabTitle(ret) {
+    if (ret == null || !isFinite(ret)) { document.title = BASE_TITLE; return; }
+    var mark = ret > 0 ? "▲ " : ret < 0 ? "▼ " : "";
+    document.title = mark + pctFine(ret) + " · dream-etf";
+  }
+
   function pctFine(value, signed) {
     if (value == null || !isFinite(value)) return "—";
     var a = Math.abs(Number(value));
@@ -1276,6 +1284,7 @@
     var ix = book.index || {};
     var ac = book.actual || {};
     var ixRet = ix.ret != null ? ix.ret : p.ret_base;
+    setTabTitle(ixRet);
     var acNet = ac.net != null ? ac.net : p.net_actual_usdt;
     var acBase = ac.base != null ? ac.base : book.base;
     [
@@ -1965,8 +1974,12 @@
     });
   }
 
+  var lastTick = 0;
   function liveTick() {
-    if (!liveSnap || document.hidden) return;
+    if (!liveSnap) return;
+    // 숨은 탭도 탭 제목 수익률이 갱신되도록 1분에 한 번은 시세를 받는다(보일 때는 15초마다).
+    if (document.hidden && Date.now() - lastTick < 60000) return;
+    lastTick = Date.now();
     var codes = (liveSnap.positions || []).filter(function (row) { return row.held && Number(row.qty); })
       .map(function (row) { return row.code; });
     if (!codes.length) return;
