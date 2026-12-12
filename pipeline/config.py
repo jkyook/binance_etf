@@ -48,13 +48,69 @@ SYMBOLS = {code: code + "USDT" for code in TRADE_ORDER}
 
 # 상관을 추정할 표본이 없을 때만 쓰는 보수적 가정.
 CORR = {
-    "DRAM": {"DRAM": 1.0, "ARTY": 0.72, "XBI": 0.32, "XLE": 0.30, "XAU": 0.05, "BTC": 0.35, "TMF": 0.0},
-    "ARTY": {"DRAM": 0.72, "ARTY": 1.0, "XBI": 0.38, "XLE": 0.30, "XAU": 0.05, "BTC": 0.40, "TMF": 0.0},
-    "XBI": {"DRAM": 0.32, "ARTY": 0.38, "XBI": 1.0, "XLE": 0.30, "XAU": 0.05, "BTC": 0.30, "TMF": 0.0},
-    "XLE": {"DRAM": 0.30, "ARTY": 0.30, "XBI": 0.30, "XLE": 1.0, "XAU": 0.15, "BTC": 0.15, "TMF": 0.0},
-    "XAU": {"DRAM": 0.05, "ARTY": 0.05, "XBI": 0.05, "XLE": 0.15, "XAU": 1.0, "BTC": 0.15, "TMF": 0.20},
-    "BTC": {"DRAM": 0.35, "ARTY": 0.40, "XBI": 0.30, "XLE": 0.15, "XAU": 0.15, "BTC": 1.0, "TMF": 0.0},
-    "TMF": {"DRAM": 0.0, "ARTY": 0.0, "XBI": 0.0, "XLE": 0.0, "XAU": 0.20, "BTC": 0.0, "TMF": 1.0},
+    "DRAM": {
+        "DRAM": 1.0,
+        "ARTY": 0.72,
+        "XBI": 0.32,
+        "XLE": 0.30,
+        "XAU": 0.05,
+        "BTC": 0.35,
+        "TMF": 0.0,
+    },
+    "ARTY": {
+        "DRAM": 0.72,
+        "ARTY": 1.0,
+        "XBI": 0.38,
+        "XLE": 0.30,
+        "XAU": 0.05,
+        "BTC": 0.40,
+        "TMF": 0.0,
+    },
+    "XBI": {
+        "DRAM": 0.32,
+        "ARTY": 0.38,
+        "XBI": 1.0,
+        "XLE": 0.30,
+        "XAU": 0.05,
+        "BTC": 0.30,
+        "TMF": 0.0,
+    },
+    "XLE": {
+        "DRAM": 0.30,
+        "ARTY": 0.30,
+        "XBI": 0.30,
+        "XLE": 1.0,
+        "XAU": 0.15,
+        "BTC": 0.15,
+        "TMF": 0.0,
+    },
+    "XAU": {
+        "DRAM": 0.05,
+        "ARTY": 0.05,
+        "XBI": 0.05,
+        "XLE": 0.15,
+        "XAU": 1.0,
+        "BTC": 0.15,
+        "TMF": 0.20,
+    },
+    "BTC": {
+        "DRAM": 0.35,
+        "ARTY": 0.40,
+        "XBI": 0.30,
+        "XLE": 0.15,
+        "XAU": 0.15,
+        "BTC": 1.0,
+        "TMF": 0.0,
+    },
+    "TMF": {
+        "DRAM": 0.0,
+        "ARTY": 0.0,
+        "XBI": 0.0,
+        "XLE": 0.0,
+        "XAU": 0.20,
+        "BTC": 0.0,
+        "TMF": 1.0,
+    },
 }
 # 실현 가격(track.py) 야후 티커. 코드와 다른 것만.
 YAHOO_PRICE = {"XAU": "GC=F", "BTC": "BTC-USD"}
@@ -69,14 +125,27 @@ HISTORY_START = "1990-01"
 HEDGE_CORR_FULL = -0.20
 HEDGE_CORR_ZERO = 0.10
 
-# 한도 (2026-12-01: 총노출·종목·변동성 축소를 해제해 목표 비중을 그대로 주문)
-# MAX_WEIGHT/GROSS_CAP=1.0, TARGET_VOL=1.0 이면 사실상 한도 없음. 과거 실계좌·가상장부 히스토리는 이어진다.
-MAX_WEIGHT = 1.0
+# 한도
+# MAX_WEIGHT(2026-12-13 재도입): 가감 뒤 한 슬리브가 몰리는 것을 막는다. 넘는 분은 현금(재분배 없음).
+# GROSS_CAP/TARGET_VOL=1.0 이면 총노출·변동성 축약은 끔. 과거 실계좌·가상장부 히스토리는 이어진다.
+MAX_WEIGHT = 0.25
 GROSS_CAP = 1.0
 TARGET_VOL = 1.0
 DUST = 0.005
 # 목표와 현재 차이가 지갑의 1%p 미만이면 거래하지 않는다.
 REBALANCE_BAND = 0.01
+# 장부에서 기준금액×비중이 이 값 미만이면 목표 0(체결 불가 목표 제거). 거래소 값이 더 크면 주문이 다시 막는다.
+# BTCUSDT 최소 주문은 보통 50 USDT. 추세 이탈 하한 2.5%×SIZING 1000=25 USDT 는 여기 걸려 0이 된다.
+DEFAULT_MIN_NOTIONAL = {
+    "DRAM": 5.0,
+    "ARTY": 5.0,
+    "XBI": 5.0,
+    "XLE": 5.0,
+    "XAU": 5.0,
+    "BTC": 50.0,
+    "TMF": 5.0,
+    "SPY": 5.0,
+}
 
 # 분석 가감
 TILT_FULL_SCORE = 0.08
@@ -84,7 +153,7 @@ TILT_MIN = 0.40
 TILT_MAX = 1.60
 LIVE_FULL_N = 20
 
-# 독립 종합 판단(data/review, 15:00 클로드). 위험균등 비중에 곱하는 가감 배수의 범위와 반영 강도.
+# 독립 종합 판단(data/review, 07:00 클로드, 실패 시 커서). 위험균등 비중에 곱하는 가감 배수의 범위와 반영 강도.
 # 판단 자체의 실전 기록이 쌓이기 전에는 절반만 반영한다(1.2 → 1.1). 기록상 순위 IC 가 0 이하면 반영하지 않는다.
 REVIEW_MIN = 0.60
 REVIEW_MAX = 1.30

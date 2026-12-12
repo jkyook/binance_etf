@@ -1356,8 +1356,255 @@
         whyBtn
       ];
     }));
+    renderHoldingsTrail(book);
     note.textContent = "";
     renderPeers(book);
+  }
+
+  function fmtQty(value) {
+    var n = Number(value);
+    if (!isFinite(n)) return "—";
+    var a = Math.abs(n);
+    var digits = a === 0 ? 0 : a >= 100 ? 2 : a >= 1 ? 3 : a >= 0.01 ? 4 : 6;
+    return n.toLocaleString("en-US", {
+      minimumFractionDigits: 0,
+      maximumFractionDigits: digits
+    });
+  }
+
+  function buildHoldingsTrail(book) {
+    var fills = (book && book.fills) || [];
+    var positions = (book && book.positions) || [];
+    var byCode = {};
+    fills.forEach(function (fill) {
+      var code = fill.code || "";
+      if (!code) return;
+      if (!byCode[code]) byCode[code] = [];
+      byCode[code].push(fill);
+    });
+    positions.forEach(function (pos) {
+      var code = pos.code || "";
+      if (!code) return;
+      if (!byCode[code]) byCode[code] = [];
+    });
+    var order = (typeof ORDER !== "undefined" && ORDER.length)
+      ? ORDER.slice()
+      : Object.keys(byCode).sort();
+    Object.keys(byCode).forEach(function (code) {
+      if (order.indexOf(code) < 0) order.push(code);
+    });
+    return order.map(function (code) {
+      var rows = (byCode[code] || []).slice().sort(function (a, b) {
+        return String(a.time || "").localeCompare(String(b.time || ""));
+      });
+      var pos = positions.filter(function (p) { return p.code === code; })[0] || {};
+      var running = 0;
+      var realizedSum = 0;
+      var feeSum = 0;
+      var firstEntryW = null;
+      var steps = rows.map(function (fill) {
+        var qty = Math.abs(Number(fill.qty) || 0);
+        var isBuy = String(fill.side || "").toUpperCase() === "BUY";
+        var before = running;
+        running = isBuy ? running + qty : Math.max(0, running - qty);
+        var price = Number(fill.price);
+        var baseThen = Number(fill.base_then);
+        var weightAfter = null;
+        if (isFinite(price) && isFinite(baseThen) && baseThen > 0) {
+          weightAfter = (running * price) / baseThen;
+        } else if (fill.weight != null && isFinite(Number(fill.weight))) {
+          // 체결 비중만 있을 때는 누적 근사: 매수 +, 매도 −
+          weightAfter = Number(fill.weight);
+        }
+        if (firstEntryW == null && before <= 1e-12 && running > 1e-12 && weightAfter != null) {
+          firstEntryW = weightAfter;
+        }
+        var realized = fill.realized_usdt != null ? Number(fill.realized_usdt) : Number(fill.realized) || 0;
+        if (!isFinite(realized)) realized = 0;
+        var fee = Number(fill.fee) || 0;
+        if (!isFinite(fee)) fee = 0;
+        realizedSum += realized;
+        feeSum += Math.abs(fee);
+        return {
+          time: fill.time || "—",
+          side: isBuy ? "매수" : "매도",
+          isBuy: isBuy,
+          qty: qty,
+          before: before,
+          after: running,
+          weightAfter: weightAfter,
+          tradeWeight: fill.weight != null ? Number(fill.weight) : null,
+          quote: fill.quote_actual != null ? fill.quote_actual : fill.quote,
+          realized: realized,
+          fee: fee,
+          fill: fill
+        };
+      });
+      var currentW = pos.weight != null && isFinite(Number(pos.weight))
+        ? Number(pos.weight)
+        : (steps.length && steps[steps.length - 1].weightAfter != null
+          ? steps[steps.length - 1].weightAfter
+          : null);
+      return {
+        code: code,
+        label: code === "SPY" ? "SPY (시장 헤지 숏)" : code,
+        firstEntryW: firstEntryW,
+        currentW: currentW,
+        current: pos.qty != null ? Number(pos.qty) : (steps.length ? steps[steps.length - 1].after : 0),
+        held: !!pos.held,
+        upnl: pos.upnl != null ? Number(pos.upnl) : null,
+        realizedSum: realizedSum,
+        feeSum: feeSum,
+        tradeNet: realizedSum - feeSum,
+        steps: steps
+      };
+    }).filter(function (item) {
+      return item.steps.length > 0 || item.held;
+    });
+  }
+
+  function renderHoldingsTrail(book) {
+    var host = document.getElementById("posTrail");
+    if (!host) return;
+    host.innerHTML = "";
+    var trails = buildHoldingsTrail(book);
+    if (!trails.length) {
+      host.appendChild(el("p", "note", "아직 체결 기록이 없어 보유량 변화를 그릴 수 없습니다."));
+      return;
+    }
+    trails.forEach(function (trail) {
+      var card = el("div", "pos-trail-card");
+      var head = el("div", "pos-trail-head");
+      head.appendChild(el("strong", null, trail.label));
+      var firstTxt = trail.firstEntryW != null ? pct(trail.firstEntryW, 1, false) : "—";
+      var curTxt = trail.currentW != null ? pct(trail.currentW, 1, false) : "—";
+      head.appendChild(el(
+        "span",
+        "muted",
+        "첫 진입 " + firstTxt + " → 현재 " + curTxt +
+          (trail.held ? "" : " (정리됨)")
+      ));
+      card.appendChild(head);
+
+      if (!trail.steps.length) {
+        card.appendChild(el("p", "note", "체결 기록이 없습니다. 현재 비중 " + curTxt + "입니다."));
+        host.appendChild(card);
+        return;
+      }
+
+      var summary = el("p", "pos-trail-summary");
+      summary.textContent =
+        "첫 진입 비중 " + firstTxt + " 이후 매수 " +
+        trail.steps.filter(function (s) { return s.isBuy; }).length +
+        "건 · 매도 " +
+        trail.steps.filter(function (s) { return !s.isBuy; }).length +
+        "건을 거쳐 현재 " +
+        curTxt +
+        "입니다.";
+      card.appendChild(summary);
+
+      var table = document.createElement("table");
+      table.className = "tbl pos-trail-tbl";
+      var thead = el("thead");
+      var hr = el("tr");
+      ["시각", "구분", "수량", "보유량 변화", "투자비중", "거래손익"].forEach(function (name) {
+        hr.appendChild(el("th", null, name));
+      });
+      thead.appendChild(hr);
+      table.appendChild(thead);
+      var tbody = el("tbody");
+      // 시작 행
+      var startTr = el("tr", "pos-trail-start");
+      ["—", "시작", "—", "0", "0%", "—"].forEach(function (v) {
+        startTr.appendChild(el("td", null, v));
+      });
+      tbody.appendChild(startTr);
+      trail.steps.forEach(function (step) {
+        var tr = el("tr");
+        tr.appendChild(el("td", null, step.time));
+        tr.appendChild(el("td", step.isBuy ? "up" : "down", step.side));
+        tr.appendChild(el("td", null, fmtQty(step.qty)));
+        tr.appendChild(el(
+          "td",
+          null,
+          fmtQty(step.before) + " → " + fmtQty(step.after)
+        ));
+        tr.appendChild(el(
+          "td",
+          null,
+          step.weightAfter == null ? "—" : pct(step.weightAfter, 1, false)
+        ));
+        var pnlText = (!step.realized && step.isBuy)
+          ? "—"
+          : usd(step.realized, 2, true) + " USDT";
+        tr.appendChild(el(
+          "td",
+          Math.abs(step.realized) < 1e-9 ? "" : signCls(step.realized),
+          pnlText
+        ));
+        tbody.appendChild(tr);
+      });
+      var endTr = el("tr", "pos-trail-end");
+      [
+        "현재",
+        trail.held ? "보유" : "정리",
+        "—",
+        fmtQty(trail.current),
+        curTxt,
+        "—"
+      ].forEach(function (v) {
+        endTr.appendChild(el("td", null, v));
+      });
+      tbody.appendChild(endTr);
+      table.appendChild(tbody);
+
+      var tfoot = el("tfoot");
+      var sumTr = el("tr", "pos-trail-sum");
+      sumTr.appendChild(el("td", null, "합계"));
+      sumTr.appendChild(el("td", null, "거래손익"));
+      sumTr.appendChild(el("td", null, ""));
+      sumTr.appendChild(el("td", null, ""));
+      sumTr.appendChild(el(
+        "td",
+        null,
+        "수수료 −" + usd(trail.feeSum, 2) + " USDT"
+      ));
+      sumTr.appendChild(el(
+        "td",
+        signCls(trail.realizedSum),
+        usd(trail.realizedSum, 2, true) + " USDT"
+      ));
+      tfoot.appendChild(sumTr);
+      var netTr = el("tr", "pos-trail-sum");
+      netTr.appendChild(el("td", null, ""));
+      netTr.appendChild(el("td", null, "수수료 차감 후"));
+      netTr.appendChild(el("td", null, ""));
+      netTr.appendChild(el("td", null, ""));
+      netTr.appendChild(el("td", null, ""));
+      netTr.appendChild(el(
+        "td",
+        signCls(trail.tradeNet),
+        usd(trail.tradeNet, 2, true) + " USDT"
+      ));
+      tfoot.appendChild(netTr);
+      if (trail.held && trail.upnl != null && isFinite(trail.upnl)) {
+        var uTr = el("tr", "pos-trail-sum");
+        uTr.appendChild(el("td", null, ""));
+        uTr.appendChild(el("td", null, "평가손익(미실현)"));
+        uTr.appendChild(el("td", null, ""));
+        uTr.appendChild(el("td", null, ""));
+        uTr.appendChild(el("td", null, ""));
+        uTr.appendChild(el(
+          "td",
+          signCls(trail.upnl),
+          usd(trail.upnl, 2, true) + " USDT"
+        ));
+        tfoot.appendChild(uTr);
+      }
+      table.appendChild(tfoot);
+      card.appendChild(table);
+      host.appendChild(card);
+    });
   }
 
   function renderPeers(book) {

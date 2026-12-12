@@ -22,8 +22,19 @@ from engine.rebalance import (  # noqa: E402
     target_orders,
 )
 from pipeline.backtest import walk_forward  # noqa: E402
-from pipeline.config import EQUITY_SLEEVES, TREND_EXIT_FLOOR  # noqa: E402
-from pipeline.risk import base_allocation, monthly_returns, risk_contributions, window_stats  # noqa: E402
+from pipeline.config import (
+    EQUITY_SLEEVES,
+    MAX_WEIGHT,
+    SIZING_USDT,
+    TREND_EXIT_FLOOR,
+)  # noqa: E402
+from pipeline.risk import (  # noqa: E402
+    base_allocation,
+    drop_untradeable,
+    monthly_returns,
+    risk_contributions,
+    window_stats,
+)
 from pipeline.signals import carry_multiplier, funding_estimate  # noqa: E402
 from pipeline.book import (  # noqa: E402
     SLEEVE_ORDER,
@@ -286,15 +297,34 @@ class BookTests(unittest.TestCase):
             )["sleeves"][0]["skill"],
         )
 
-    def test_uncapped_scale_keeps_mix_weights(self):
+    def test_scale_weights_caps_single_name(self):
         share = 1.0 / len(SLEEVE_ORDER)
         weights = {code: share for code in SLEEVE_ORDER}
         vols = {code: 0.50 for code in SLEEVE_ORDER}
         scaled = scale_weights(weights, vols)
-        # 한도 해제 상태에서는 목표 비중을 그대로 둔다.
+        # 균등(약 14%)은 종목 상한 25% 안이라 그대로다.
         self.assertAlmostEqual(sum(abs(v) for v in scaled.values()), 1.0, places=6)
         for code in SLEEVE_ORDER:
             self.assertAlmostEqual(scaled[code], share, places=6)
+        fat = {code: 0.0 for code in SLEEVE_ORDER}
+        fat["XLE"] = 0.40
+        fat["ARTY"] = 0.60
+        capped = scale_weights(fat, vols)
+        self.assertAlmostEqual(capped["XLE"], MAX_WEIGHT)
+        self.assertAlmostEqual(capped["ARTY"], MAX_WEIGHT)
+        self.assertLess(sum(abs(v) for v in capped.values()), 1.0)
+
+    def test_drop_untradeable_zeroes_sub_min_notional(self):
+        weights = {code: 0.0 for code in SLEEVE_ORDER}
+        weights["BTC"] = 0.025  # 1000×2.5%=25 < BTC 최소 50
+        weights["XAU"] = 0.025  # 25 >= XAU 최소 5 → 유지
+        weights["SPY"] = -0.003  # 3 < 5 → 0
+        out = drop_untradeable(weights, SIZING_USDT)
+        self.assertEqual(out["weights"]["BTC"], 0.0)
+        self.assertAlmostEqual(out["weights"]["XAU"], 0.025)
+        self.assertEqual(out["weights"]["SPY"], 0.0)
+        self.assertIn("BTC", out["dropped"])
+        self.assertNotIn("XAU", out["dropped"])
 
     def test_ledger_marks_pnl_and_replaces_same_day(self):
         ledger = new_ledger(10000)
@@ -453,7 +483,9 @@ class BookTests(unittest.TestCase):
         from pipeline.config import LATE_SLEEVES, PAGES, SOURCES, SYMBOLS
 
         self.assertEqual(SYMBOLS["BTC"], "BTCUSDT")
-        self.assertEqual(SOURCES["BTC"], "https://dream-btc.vercel.app/data/latest.json")
+        self.assertEqual(
+            SOURCES["BTC"], "https://dream-btc.vercel.app/data/latest.json"
+        )
         self.assertEqual(PAGES["BTC"], "https://dream-btc.vercel.app/")
         self.assertIn("BTC", LATE_SLEEVES)
         self.assertNotIn("BTC", EQUITY_SLEEVES)
@@ -481,32 +513,63 @@ class BookTests(unittest.TestCase):
         self.assertIsNone(early["ann_return"]["BTC"])
         late = window_stats(returns["simple"], 120, 36, returns["avail"])
         self.assertGreater(late["vol"]["BTC"], 0.0)
-        self.assertEqual(base_allocation(early["vol"], early["corr"], early["hedge_corr"])["weights"]["BTC"], 0.0)
+        self.assertEqual(
+            base_allocation(early["vol"], early["corr"], early["hedge_corr"])[
+                "weights"
+            ]["BTC"],
+            0.0,
+        )
         book = build_book(sleeves, _marks(), "2026-11-29", "t")
         self.assertGreater(book["weights"]["BTC"], 0.0)
 
     def test_coarse_lot_rounds_to_nearest_step(self):
         # BTCUSDT: 0.001 BTC(약 43 USDT) 단위, 최소 주문 50 USDT. 목표 70 USDT 를 내림하면 43 USDT 라 주문이 막힌다.
         specs = {
-            SYMBOLS[c]: {"step": 0.01, "min_qty": 0.01, "tick": 0.01, "min_notional": 5.0}
+            SYMBOLS[c]: {
+                "step": 0.01,
+                "min_qty": 0.01,
+                "tick": 0.01,
+                "min_notional": 5.0,
+            }
             for c in SLEEVE_ORDER
         }
-        specs["BTCUSDT"] = {"step": 0.001, "min_qty": 0.001, "tick": 0.1, "min_notional": 50.0}
-        market = {s: {"mark": 100.0, "bid": 99.99, "ask": 100.01, "quote_volume": 1e9} for s in specs}
-        market["BTCUSDT"] = {"mark": 43000.0, "bid": 42999.9, "ask": 43000.1, "quote_volume": 1e10}
+        specs["BTCUSDT"] = {
+            "step": 0.001,
+            "min_qty": 0.001,
+            "tick": 0.1,
+            "min_notional": 50.0,
+        }
+        market = {
+            s: {"mark": 100.0, "bid": 99.99, "ask": 100.01, "quote_volume": 1e9}
+            for s in specs
+        }
+        market["BTCUSDT"] = {
+            "mark": 43000.0,
+            "bid": 42999.9,
+            "ask": 43000.1,
+            "quote_volume": 1e10,
+        }
         weights = {c: 0.0 for c in SLEEVE_ORDER}
         weights["BTC"] = 0.07
         book = {"weights": weights, "sleeves": []}
-        orders = {o["symbol"]: o for o in target_orders(book, 1000, {}, 1000, specs, market)}
+        orders = {
+            o["symbol"]: o for o in target_orders(book, 1000, {}, 1000, specs, market)
+        }
         btc = orders["BTCUSDT"]
         self.assertEqual(btc["action"], "order")
         self.assertAlmostEqual(btc["quantity"], 0.002)
         # 이미 0.002 보유면 차이 16 USDT 가 밴드(50) 안이라 그대로 둔다.
-        hold = {o["symbol"]: o for o in target_orders(book, 1000, {"BTCUSDT": 0.002}, 1000, specs, market)}
+        hold = {
+            o["symbol"]: o
+            for o in target_orders(book, 1000, {"BTCUSDT": 0.002}, 1000, specs, market)
+        }
         self.assertEqual(hold["BTCUSDT"]["action"], "skip")
         # 줄이는 주문은 내림(보유보다 더 팔지 않는다).
         weights["BTC"] = 0.0
-        close = {o["symbol"]: o for o in target_orders(book, 1000, {"BTCUSDT": 0.002}, 1000, specs, market)}
+        close = {
+            o["symbol"]: o
+            for o in target_orders(book, 1000, {"BTCUSDT": 0.002}, 1000, specs, market)
+        }
         self.assertAlmostEqual(close["BTCUSDT"]["quantity"], 0.002)
         self.assertTrue(close["BTCUSDT"]["reduceOnly"])
 
@@ -659,7 +722,10 @@ class BookTests(unittest.TestCase):
             {"t": "2026-12-03 16:00", "net": 3.0},
             {"t": "2026-12-04 10:00", "net": 13.0},
         ]
-        bases = [{"t": "2026-12-01 09:00", "base": 100.0}, {"t": "2026-12-03 16:01", "base": 1000.0}]
+        bases = [
+            {"t": "2026-12-01 09:00", "base": 100.0},
+            {"t": "2026-12-03 16:01", "base": 1000.0},
+        ]
         cum = chain_returns(hist, bases)
         # 100 기준 +3% 뒤, 1000 기준으로 바뀐 구간부터 +10 USDT = +1% → 구간 수익률의 합 4%
         self.assertAlmostEqual(cum[-1], 0.03 + 0.01, places=9)
@@ -668,15 +734,41 @@ class BookTests(unittest.TestCase):
         from engine.live_report import scaled_returns
 
         hist = [
-            {"t": "2026-11-29 20:00", "net": 0.0, "realized": 0.0, "unrealized": 0.0, "funding": 0.0, "fee": 0.0},
-            {"t": "2026-12-01 20:00", "net": 1.0, "realized": 0.0, "unrealized": 1.1, "funding": -0.02, "fee": 0.08},
-            {"t": "2026-12-04 20:00", "net": 10.92, "realized": 2.0, "unrealized": 9.7, "funding": -0.2, "fee": 0.58},
+            {
+                "t": "2026-11-29 20:00",
+                "net": 0.0,
+                "realized": 0.0,
+                "unrealized": 0.0,
+                "funding": 0.0,
+                "fee": 0.0,
+            },
+            {
+                "t": "2026-12-01 20:00",
+                "net": 1.0,
+                "realized": 0.0,
+                "unrealized": 1.1,
+                "funding": -0.02,
+                "fee": 0.08,
+            },
+            {
+                "t": "2026-12-04 20:00",
+                "net": 10.92,
+                "realized": 2.0,
+                "unrealized": 9.7,
+                "funding": -0.2,
+                "fee": 0.58,
+            },
         ]
-        bases = [{"t": "2026-11-29 19:00", "base": 80.0}, {"t": "2026-12-03 20:49", "base": 1000.0}]
+        bases = [
+            {"t": "2026-11-29 19:00", "base": 80.0},
+            {"t": "2026-12-03 20:49", "base": 1000.0},
+        ]
         last = scaled_returns(hist, bases)[-1]
         self.assertAlmostEqual(last["net"], 1.0 / 80 + 9.92 / 1000, places=12)
         self.assertAlmostEqual(
-            last["realized"] + last["unrealized"] + last["funding"] - last["fee"], last["net"], places=12
+            last["realized"] + last["unrealized"] + last["funding"] - last["fee"],
+            last["net"],
+            places=12,
         )
 
     def test_index_continues_when_size_doubles(self):
@@ -687,10 +779,15 @@ class BookTests(unittest.TestCase):
             {"t": "2026-12-03 10:00", "net": 2.0},
             {"t": "2026-12-04 22:00", "net": 22.0},
         ]
-        bases = [{"t": "2026-12-01 09:00", "base": 100.0}, {"t": "2026-12-04 16:00", "base": 2000.0}]
+        bases = [
+            {"t": "2026-12-01 09:00", "base": 100.0},
+            {"t": "2026-12-04 16:00", "base": 2000.0},
+        ]
         levels = index_levels(hist, bases)
         self.assertAlmostEqual(levels[1], 102.0, places=9)  # 규모를 늘려도 과거 값 그대로
-        self.assertAlmostEqual(levels[2], 102.0 * 1.01, places=9)  # 그 뒤 +20 / 2000 = +1%
+        self.assertAlmostEqual(
+            levels[2], 102.0 * 1.01, places=9
+        )  # 그 뒤 +20 / 2000 = +1%
 
     def test_sizing_base_respects_margin(self):
         # 지갑이 작으면 기준금액을 증거금 한도까지 낮춘다(히스토리는 유지).
@@ -710,10 +807,11 @@ class BookTests(unittest.TestCase):
             "meta": {"asof": "2026-11-29"},
             "weights": {"DRAM": 0.3, "ARTY": 0.0, "XBI": 0.0, "TMF": -0.1},
         }
-        # 종목 한도 해제 후에는 숏 금지 위반만 잡는다.
+        # 종목 상한 25% + 숏 금지 둘 다 잡는다.
         problems = check_book(big, "2026-11-29")
-        self.assertEqual(len(problems), 1)
-        self.assertIn("음수", problems[0])
+        self.assertEqual(len(problems), 2)
+        self.assertTrue(any("음수" in p for p in problems))
+        self.assertTrue(any("종목 한도" in p for p in problems))
 
     def test_path_stats_and_risk_grade(self):
         stats = path_stats([0.10, -0.50, 0.20], ["2020-01", "2020-02", "2020-03"])
@@ -961,7 +1059,14 @@ class BookTests(unittest.TestCase):
     def test_market_hedge_shorts_spy_only_in_downtrend(self):
         from pipeline import market_hedge
 
-        weights = {"DRAM": 0.1, "ARTY": 0.2, "XBI": 0.2, "XLE": 0.2, "XAU": 0.2, "TMF": 0.1}
+        weights = {
+            "DRAM": 0.1,
+            "ARTY": 0.2,
+            "XBI": 0.2,
+            "XLE": 0.2,
+            "XAU": 0.2,
+            "TMF": 0.1,
+        }
         up = {"levels": {"2026-01": 100.0, "2026-11": 107.0}}
         down = {"levels": {"2026-01": 100.0, "2026-11": 95.0}}
         off = market_hedge.decide(up, weights, "2026-12-05")
@@ -971,11 +1076,18 @@ class BookTests(unittest.TestCase):
         self.assertTrue(on["on"])
         self.assertAlmostEqual(on["weight"], -0.7)  # 주식 4종 합만큼, 금·TMF 제외
         # 자료가 없으면 끈다(진행 중인 12월은 쓰지 않음).
-        self.assertFalse(market_hedge.decide({"levels": {"2026-12": 50.0}}, weights, "2026-12-05")["on"])
+        self.assertFalse(
+            market_hedge.decide({"levels": {"2026-12": 50.0}}, weights, "2026-12-05")[
+                "on"
+            ]
+        )
 
     def test_market_hedge_short_passes_checks_and_orders_sell(self):
+        # 주식 합 60%(상한 25% 안) → SPY −60% 허용. XAU는 주식 슬리브가 아님.
         weights = {c: 0.0 for c in SLEEVE_ORDER}
-        weights.update({"DRAM": 0.3, "ARTY": 0.3, "XAU": 0.4, "SPY": -0.6})
+        weights.update(
+            {"DRAM": 0.25, "ARTY": 0.25, "XBI": 0.10, "XAU": 0.20, "SPY": -0.60}
+        )
         book = {"meta": {"asof": "2026-12-05"}, "weights": weights, "sleeves": []}
         self.assertEqual(check_book(book, "2026-12-05"), [])
         weights["SPY"] = -0.7
@@ -984,30 +1096,50 @@ class BookTests(unittest.TestCase):
         self.assertTrue(any("양수" in p for p in check_book(book, "2026-12-05")))
         weights["DRAM"] = -0.1
         self.assertTrue(any("DRAM" in p for p in check_book(book, "2026-12-05")))
-        weights.update({"DRAM": 0.3, "SPY": -0.6})
+        weights.update({"DRAM": 0.25, "SPY": -0.60})
         specs = {
-            SYMBOLS[c]: {"step": 0.001, "min_qty": 0.001, "tick": 0.01, "min_notional": 5.0}
+            SYMBOLS[c]: {
+                "step": 0.001,
+                "min_qty": 0.001,
+                "tick": 0.01,
+                "min_notional": 5.0,
+            }
             for c in SLEEVE_ORDER + ["SPY"]
         }
-        market = {s: {"mark": 100.0, "bid": 99.99, "ask": 100.01, "quote_volume": 1e7} for s in specs}
-        orders = {o["symbol"]: o for o in target_orders(book, 1000, {}, 1000, specs, market)}
+        market = {
+            s: {"mark": 100.0, "bid": 99.99, "ask": 100.01, "quote_volume": 1e7}
+            for s in specs
+        }
+        orders = {
+            o["symbol"]: o for o in target_orders(book, 1000, {}, 1000, specs, market)
+        }
         spy = orders["SPYUSDT"]
         self.assertEqual(spy["side"], "SELL")
         self.assertFalse(spy["reduceOnly"])
         self.assertAlmostEqual(spy["quantity"], 6.0)
         # 헤지를 끄면 숏을 사서 닫는다(reduce-only).
         weights["SPY"] = 0.0
-        close = {o["symbol"]: o for o in target_orders(book, 1000, {"SPYUSDT": -6.0}, 1000, specs, market)}
+        close = {
+            o["symbol"]: o
+            for o in target_orders(book, 1000, {"SPYUSDT": -6.0}, 1000, specs, market)
+        }
         self.assertEqual(close["SPYUSDT"]["side"], "BUY")
         self.assertTrue(close["SPYUSDT"]["reduceOnly"])
         # 숏이 켜지면 증거금 상한을 롱+숏 총노출로 나눈다.
         self.assertAlmostEqual(sizing_base(1000.0, "1000", 1, 1.6), 1000.0 * 0.95 / 1.6)
 
     def test_walk_forward_market_hedge_only_after_negative_run(self):
-        months = ["2000-%02d" % m for m in range(1, 13)] + ["2001-%02d" % m for m in range(1, 13)]
+        months = ["2000-%02d" % m for m in range(1, 13)] + [
+            "2001-%02d" % m for m in range(1, 13)
+        ]
         n = len(months)
         simple = {c: [0.01] * n for c in SLEEVE_ORDER}
-        returns = {"ends": months, "simple": simple, "start": "1999-12", "end": months[-1]}
+        returns = {
+            "ends": months,
+            "simple": simple,
+            "start": "1999-12",
+            "end": months[-1],
+        }
         spy = [-0.01] * n
         plain = walk_forward(returns, look=12)
         hedged = walk_forward(returns, look=12, hedge=spy)
@@ -1019,11 +1151,13 @@ class BookTests(unittest.TestCase):
     def test_trend_exit_reads_last_complete_month_only(self):
         from pipeline.trend import sleeve_trail
 
-        sleeve = {"history_basket": [
-            {"d": "2026-01-30", "v": 100.0},
-            {"d": "2026-11-28", "v": 95.0},
-            {"d": "2026-12-05", "v": 130.0},  # 진행 중인 12월은 쓰지 않는다
-        ]}
+        sleeve = {
+            "history_basket": [
+                {"d": "2026-01-30", "v": 100.0},
+                {"d": "2026-11-28", "v": 95.0},
+                {"d": "2026-12-05", "v": 130.0},  # 진행 중인 12월은 쓰지 않는다
+            ]
+        }
         info = sleeve_trail(sleeve, "2026-12-06")
         self.assertEqual(info["month"], "2026-11")
         self.assertAlmostEqual(info["trail"], -0.05)
@@ -1034,17 +1168,26 @@ class BookTests(unittest.TestCase):
         self.assertFalse(sleeve_trail({"history_basket": []}, "2026-12-06")["exit"])
 
     def test_trend_exit_zeroes_sleeve_keeps_cash_and_shrinks_spy_hedge(self):
-        sleeves = _with_history({code: _sleeve(0.05, 0.05, ic=0.1) for code in SLEEVE_ORDER})
+        sleeves = _with_history(
+            {code: _sleeve(0.05, 0.05, ic=0.1) for code in SLEEVE_ORDER}
+        )
         before = build_book(sleeves, _marks(), "2026-11-29", "t")
 
         def fake(sleeve, asof, months=10, **kw):
             down = sleeve is sleeves["DRAM"]
-            return {"trail": -0.1 if down else 0.1, "month": "2026-10", "lookback": months, "exit": down}
+            return {
+                "trail": -0.1 if down else 0.1,
+                "month": "2026-10",
+                "lookback": months,
+                "exit": down,
+            }
 
         down_market = {"levels": {"2026-10": 100.0, "2025-12": 110.0}}
         with mock.patch("pipeline.book.sleeve_trail", fake):
             book = build_book(sleeves, _marks(), "2026-11-29", "t", market=down_market)
-        self.assertAlmostEqual(book["weights"]["DRAM"], min(before["weights"]["DRAM"], TREND_EXIT_FLOOR))
+        self.assertAlmostEqual(
+            book["weights"]["DRAM"], min(before["weights"]["DRAM"], TREND_EXIT_FLOOR)
+        )
         # 비운 비중은 다른 슬리브로 옮기지 않는다(현금).
         for code in SLEEVE_ORDER:
             if code != "DRAM":
@@ -1052,7 +1195,9 @@ class BookTests(unittest.TestCase):
         card = next(c for c in book["sleeves"] if c["code"] == "DRAM")
         self.assertIn("하락 추세", card["blocked"])
         self.assertIn("하한", card["blocked"])
-        with mock.patch("pipeline.book.sleeve_trail", fake), mock.patch("pipeline.book.TREND_EXIT_FLOOR", 0.0):
+        with mock.patch("pipeline.book.sleeve_trail", fake), mock.patch(
+            "pipeline.book.TREND_EXIT_FLOOR", 0.0
+        ):
             zero = build_book(sleeves, _marks(), "2026-11-29", "t", market=down_market)
         self.assertEqual(zero["weights"]["DRAM"], 0.0)
         # SPY 헤지는 남은 주식 비중 합만큼만.
@@ -1061,7 +1206,9 @@ class BookTests(unittest.TestCase):
         self.assertEqual(check_book(book, "2026-11-29"), [])
 
     def test_walk_forward_trend_exit_lowers_gross(self):
-        returns = monthly_returns(_with_history({code: _sleeve(0.05, 0.05, ic=0.1) for code in SLEEVE_ORDER}))
+        returns = monthly_returns(
+            _with_history({code: _sleeve(0.05, 0.05, ic=0.1) for code in SLEEVE_ORDER})
+        )
         on = walk_forward(returns)
         off = walk_forward(returns, trend_months=0)
         floor0 = walk_forward(returns, exit_floor=0.0)
@@ -1090,8 +1237,12 @@ class BookTests(unittest.TestCase):
         self.assertFalse(on["exit"])
         self.assertTrue(on["reentry"])
         self.assertGreater(on["fast"], 0)
-        self.assertTrue(sleeve_trail(sleeve, "2026-11-15", code="XAU", depth=0.2)["exit"])
-        self.assertTrue(sleeve_trail(sleeve, "2026-11-15", code="DRAM", depth=0.5)["exit"])
+        self.assertTrue(
+            sleeve_trail(sleeve, "2026-11-15", code="XAU", depth=0.2)["exit"]
+        )
+        self.assertTrue(
+            sleeve_trail(sleeve, "2026-11-15", code="DRAM", depth=0.5)["exit"]
+        )
 
         simple = {code: [0.01] * 10 for code in SLEEVE_ORDER}
         simple["DRAM"] = list(path)
@@ -1106,11 +1257,21 @@ class BookTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             mults = {code: 1.0 for code in SLEEVE_ORDER}
             mults["DRAM"], mults["ARTY"] = 1.2, 0.8
-            review = {"date": "2026-12-01", "headline": "h",
-                      "sleeves": {c: {"multiplier": m, "stance": "동의", "why": "w"} for c, m in mults.items()}}
-            with open(os.path.join(tmp, "2026-12-01.json"), "w", encoding="utf-8") as handle:
+            review = {
+                "date": "2026-12-01",
+                "headline": "h",
+                "sleeves": {
+                    c: {"multiplier": m, "stance": "동의", "why": "w"}
+                    for c, m in mults.items()
+                },
+            }
+            with open(
+                os.path.join(tmp, "2026-12-01.json"), "w", encoding="utf-8"
+            ) as handle:
                 json.dump(review, handle)
-            prices = {c: {"2026-11-30": 100.0, "2026-12-04": 100.0} for c in SLEEVE_ORDER}
+            prices = {
+                c: {"2026-11-30": 100.0, "2026-12-04": 100.0} for c in SLEEVE_ORDER
+            }
             prices["DRAM"]["2026-12-04"] = 110.0  # 평균보다 오름 → 1.2 맞음
             prices["ARTY"]["2026-12-04"] = 105.0  # 평균보다 오름 → 0.8 틀림
             with mock.patch.object(track, "REVIEW_DIR", tmp):
@@ -1128,17 +1289,25 @@ class BookTests(unittest.TestCase):
     def test_rate_gate_blocks_tmf_budget(self):
         from pipeline.rates import blocks_at, rate_gate
 
-        data = {"levels": {"2025-10": 4.0, "2026-10": 4.3, "2026-11": 4.1, "2025-11": 4.0}}
+        data = {
+            "levels": {"2025-10": 4.0, "2026-10": 4.3, "2026-11": 4.1, "2025-11": 4.0}
+        }
         on = rate_gate(data, "2026-11-20")  # 2026-10 말: 12개월 +0.30%p
         self.assertTrue(on["block"])
         self.assertAlmostEqual(on["change"], 0.3)
         self.assertFalse(rate_gate(data, "2026-12-03")["block"])  # 2026-11 말: +0.10%p
         self.assertFalse(rate_gate({}, "2026-12-03")["block"])
         self.assertFalse(rate_gate(data, "2026-11-20", months=0)["block"])
-        self.assertEqual(blocks_at(data, ["2026-10", "2026-11", "2026-12"]), [False, True, False])
+        self.assertEqual(
+            blocks_at(data, ["2026-10", "2026-11", "2026-12"]), [False, True, False]
+        )
 
-        returns = monthly_returns(_with_history({code: _sleeve(0.05, 0.05, ic=0.1) for code in SLEEVE_ORDER}))
-        stats = window_stats(returns["simple"], len(returns["ends"]), 36, returns.get("avail"))
+        returns = monthly_returns(
+            _with_history({code: _sleeve(0.05, 0.05, ic=0.1) for code in SLEEVE_ORDER})
+        )
+        stats = window_stats(
+            returns["simple"], len(returns["ends"]), 36, returns.get("avail")
+        )
         free = base_allocation(stats["vol"], stats["corr"], -0.5)
         shut = base_allocation(stats["vol"], stats["corr"], -0.5, rate_block=True)
         self.assertGreater(free["weights"]["TMF"], 0.0)
@@ -1146,7 +1315,9 @@ class BookTests(unittest.TestCase):
         self.assertFalse(shut["hedge_on"])
         self.assertTrue(shut["rate_block"])
 
-        sleeves = _with_history({code: _sleeve(0.05, 0.05, ic=0.1) for code in SLEEVE_ORDER})
+        sleeves = _with_history(
+            {code: _sleeve(0.05, 0.05, ic=0.1) for code in SLEEVE_ORDER}
+        )
         rising = {"levels": {"2025-10": 3.0, "2026-10": 4.0}}
         book = build_book(sleeves, _marks(), "2026-11-29", "t", rates=rising)
         self.assertEqual(book["weights"]["TMF"], 0.0)

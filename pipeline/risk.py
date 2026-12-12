@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional
 
 from pipeline.config import (
     CORR,
+    DEFAULT_MIN_NOTIONAL,
     DUST,
     EQUITY_SLEEVES,
     GROSS_CAP,
@@ -18,10 +19,12 @@ from pipeline.config import (
     HISTORY_START,
     LATE_SLEEVES,
     LOOKBACK_MONTHS,
+    MARKET_HEDGE,
     MAX_WEIGHT,
     MIN_MONTHS,
     SLEEVE_ORDER,
     TARGET_VOL,
+    TRADE_ORDER,
 )
 from pipeline.signals import num
 
@@ -265,7 +268,7 @@ def scale_weights(
     """총노출·예상 변동성·종목 한도 안으로 같은 비율씩 줄인다. 키우지는 않는다.
 
     한도 값이 1.0(100%) 이상이면 해당 축약은 사실상 꺼진 것과 같다.
-    종목 한도를 먼저 자르면 합 100%인 구성에서 한도를 넘는 슬리브끼리 차이가 사라진다.
+    종목 한도(MAX_WEIGHT)는 자르기만 하고 다른 슬리브로 재분배하지 않는다(초과분은 현금).
     """
     scaled = {key: weights.get(key, 0.0) for key in SLEEVE_ORDER}
     gross = sum(abs(value) for value in scaled.values())
@@ -282,6 +285,39 @@ def scale_weights(
             for key, value in scaled.items()
         }
     return {key: (0.0 if abs(value) < DUST else value) for key, value in scaled.items()}
+
+
+def drop_untradeable(
+    weights: Dict[str, float],
+    sizing: float,
+    mins: Optional[Dict[str, float]] = None,
+) -> Dict[str, Any]:
+    """기준금액×|비중|이 최소 주문 미만인 목표를 0으로 둔다(재분배 없음).
+
+    백테스트는 거래소 최소 주문을 보지 않고, 실계좌 장부·주문만 이 규칙을 쓴다.
+    반환: weights(새 dict), dropped({code: {before, notional, min_notional}}).
+    """
+    floors = mins or DEFAULT_MIN_NOTIONAL
+    out = dict(weights)
+    dropped: Dict[str, Dict[str, float]] = {}
+    if sizing <= 0:
+        return {"weights": out, "dropped": dropped}
+    for code in TRADE_ORDER:
+        if code not in out and code != MARKET_HEDGE:
+            continue
+        before = float(out.get(code) or 0.0)
+        if abs(before) < 1e-12:
+            continue
+        need = float(floors.get(code) or 5.0)
+        notional = abs(before) * sizing
+        if 0 < notional < need:
+            out[code] = 0.0
+            dropped[code] = {
+                "before": before,
+                "notional": notional,
+                "min_notional": need,
+            }
+    return {"weights": out, "dropped": dropped}
 
 
 def base_allocation(

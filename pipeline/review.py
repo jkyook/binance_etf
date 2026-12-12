@@ -1,8 +1,10 @@
-"""독립 종합 판단(클로드). 주문 단계와 분리된 별도 예약(15:00)에서만 돈다. 바이낸스 키는 쓰지 않는다.
+"""독립 종합 판단. 주문 단계와 분리된 별도 예약(07:00)에서만 돈다. 바이낸스 키는 쓰지 않는다.
 
-    python -m pipeline.review prepare   # data/review/input_<날짜>.json (클로드가 읽을 요약)
+    python -m pipeline.review prepare   # data/review/input_<날짜>.json
     python -m pipeline.review check     # data/review/<날짜>.json 형식 검사·배수 범위 강제
+    python -m pipeline.review publish   # 그날 판단을 site/data/latest.json 카드에 반영(비중 재계산 없음)
 
+클로드가 실패하면 07:00 스크립트가 커서 에이전트로 같은 파일을 쓴 뒤 사이트를 배포한다.
 16:00 장부(run_daily)는 같은 날 판단 파일만 읽어 배수를 반영한다. 없으면 1배(반영 없음).
 """
 from __future__ import annotations
@@ -188,6 +190,193 @@ def check(asof: Optional[str] = None) -> bool:
     return True
 
 
+_REVIEW_PUBLIC = (
+    "date",
+    "headline",
+    "summary",
+    "track_verdict",
+    "self_check",
+    "cross_checks",
+    "portfolio_risks",
+    "watch",
+)
+_REVIEW_CARD = (
+    "stance",
+    "site_view",
+    "our_view",
+    "record",
+    "issues",
+    "evidence",
+    "confidence",
+    "why",
+)
+
+
+def _key_spans(text: str):
+    """JSON 키와 값의 위치. 값 안 숫자는 건드리지 않고 필요한 객체만 갈아끼우기 위해 쓴다."""
+    decoder = json.JSONDecoder()
+    spans = []
+    depth = 0
+    i = 0
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        if ch == '"':
+            try:
+                val, end = decoder.raw_decode(text, i)
+            except ValueError:
+                i += 1
+                continue
+            j = end
+            while j < n and text[j] in " \t\r\n":
+                j += 1
+            if j < n and text[j] == ":" and isinstance(val, str):
+                k = j + 1
+                while k < n and text[k] in " \t\r\n":
+                    k += 1
+                try:
+                    decoder.raw_decode(text, k)
+                except ValueError:
+                    i = end
+                    continue
+                vend = decoder.raw_decode(text, k)[1]
+                spans.append({"key": val, "depth": depth, "vstart": k, "vend": vend})
+            i = end
+            continue
+        if ch in "{[":
+            depth += 1
+        elif ch in "}]":
+            depth -= 1
+        i += 1
+    return spans
+
+
+def _dumps_aligned(obj: Any, text: str, value_start: int) -> str:
+    line_start = text.rfind("\n", 0, value_start) + 1
+    indent = len(text[line_start:value_start]) - len(
+        text[line_start:value_start].lstrip(" ")
+    )
+    raw = json.dumps(obj, ensure_ascii=False, indent=2)
+    pad = " " * indent
+    lines = raw.split("\n")
+    return "\n".join(line if n == 0 else pad + line for n, line in enumerate(lines))
+
+
+def _review_note(row: Dict[str, Any], weight: float, eff: float) -> Optional[str]:
+    mult = num(row.get("multiplier"))
+    if mult is None or abs(eff - 1.0) < 0.005:
+        return None
+    return "종합 판단(%s) 배수 %.2f를 %.0f%%만 반영해 %.2f를 곱합니다: %s" % (
+        row.get("stance") or "—",
+        mult,
+        weight * 100,
+        eff,
+        row.get("why") or "",
+    )
+
+
+def publish(asof: Optional[str] = None) -> bool:
+    """판단을 공개 장부 JSON의 종합 판단 카드에 반영한다. 비중·가격 숫자는 그대로 둔다."""
+    asof = asof or _today()
+    review = load_review(asof)
+    if not review:
+        print("판단 파일 없음:", os.path.join(REVIEW_DIR, asof + ".json"))
+        return False
+    if not os.path.exists(BOOK_PATH):
+        print("공개 장부 없음:", BOOK_PATH)
+        return False
+    with open(BOOK_PATH, "r", encoding="utf-8") as handle:
+        text = handle.read()
+    book = json.loads(text)
+    prev = book.get("review") or {}
+    weight = num(prev.get("weight"))
+    if weight is None:
+        weight = 0.5
+    public = {
+        "present": True,
+        "weight": weight,
+        "weight_note": prev.get("weight_note") or "종합 판단 자체의 실전 기록이 짧아 배수의 절반만 반영합니다.",
+    }
+    for key in _REVIEW_PUBLIC:
+        public[key] = review.get(key)
+    rows = review.get("sleeves") or {}
+    replacements = []
+    current = None
+    for span in _key_spans(text):
+        key = span["key"]
+        depth = span["depth"]
+        if depth == 3 and key == "code":
+            current = json.loads(text[span["vstart"] : span["vend"]])
+            continue
+        if depth < 3:
+            current = None
+        if depth == 1 and key == "review":
+            replacements.append(
+                (
+                    span["vstart"],
+                    span["vend"],
+                    _dumps_aligned(public, text, span["vstart"]),
+                )
+            )
+            continue
+        if depth != 3 or current not in rows:
+            continue
+        row = rows[current]
+        if key == "review":
+            card = {k: row.get(k) for k in _REVIEW_CARD}
+            replacements.append(
+                (
+                    span["vstart"],
+                    span["vend"],
+                    _dumps_aligned(card, text, span["vstart"]),
+                )
+            )
+        elif key == "notes":
+            notes = json.loads(text[span["vstart"] : span["vend"]])
+            if not isinstance(notes, list):
+                continue
+            mult = num(row.get("multiplier"))
+            eff = 1.0 + weight * ((mult if mult is not None else 1.0) - 1.0)
+            note = _review_note(row, weight, eff)
+            kept = [
+                line
+                for line in notes
+                if not (isinstance(line, str) and line.startswith("종합 판단("))
+            ]
+            if note:
+                kept.append(note)
+            replacements.append(
+                (
+                    span["vstart"],
+                    span["vend"],
+                    _dumps_aligned(kept, text, span["vstart"]),
+                )
+            )
+        elif key in ("review_mult", "review_eff"):
+            mult = num(row.get("multiplier"))
+            eff = 1.0 + weight * ((mult if mult is not None else 1.0) - 1.0)
+            new = mult if key == "review_mult" else round(eff, 6)
+            old = json.loads(text[span["vstart"] : span["vend"]])
+            if new is None or old is None or abs(float(old) - float(new)) < 1e-9:
+                continue
+            replacements.append((span["vstart"], span["vend"], json.dumps(new)))
+    if not any(
+        item[2].startswith("{") and '"headline"' in item[2] for item in replacements
+    ):
+        print("공개 장부에서 종합 판단 위치를 찾지 못했습니다.")
+        return False
+    for start, end, chunk in sorted(
+        replacements, key=lambda item: item[0], reverse=True
+    ):
+        text = text[:start] + chunk + text[end:]
+    tmp = BOOK_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as handle:
+        handle.write(text)
+    os.replace(tmp, BOOK_PATH)
+    print("사이트 장부에 판단 반영:", asof)
+    return True
+
+
 def load_review(asof: str) -> Optional[Dict[str, Any]]:
     path = os.path.join(REVIEW_DIR, asof + ".json")
     if not os.path.exists(path):
@@ -207,8 +396,10 @@ def main() -> None:
         print(prepare(asof))
     elif cmd == "check":
         sys.exit(0 if check(asof) else 1)
+    elif cmd == "publish":
+        sys.exit(0 if publish(asof) else 1)
     else:
-        raise SystemExit("prepare | check")
+        raise SystemExit("prepare | check | publish")
 
 
 if __name__ == "__main__":

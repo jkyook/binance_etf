@@ -5,7 +5,7 @@
    금리 추세 조건(2026-12-06~): 10년물이 12개월 +0.25%p 이상 올랐으면 TMF 예산 0(rates).
 2. 가감: 사이트 전망 배수(0.4~1.6) × 펀딩 배수(0~1.2). 합쳐서 0~1.6.
 3. 구성: 가감 뒤 합 100%로 다시 나눈 일곱 상품의 섞는 비율.
-4. 주문: 목표 비중을 그대로 쓴다(총노출·종목·변동성 축소 한도 해제). 과거 성과 곡선은 이어서 기록.
+4. 주문: 종목 상한 25%(초과분은 현금). 총노출·변동성 축약은 해제. 기준금액×비중 < 최소 주문이면 목표 0.
 5. 추세 이탈(2026-12-06~): 직전 10개월 수익 < 0 인 슬리브는 하한 2.5%만 남기고 현금(재분배 없음, trend).
 6. 조건부 시장 헤지(2026-12-05~): SPY 10개월 수익 < 0 이면 남은 주식 4종 비중 합만큼 SPYUSDT 숏(market_hedge).
 
@@ -39,6 +39,7 @@ from pipeline.config import (
     PRIOR_MIN_MONTHS,
     PRIOR_SHARPE,
     REBALANCE_BAND,
+    SIZING_USDT,
     SLEEVE_ORDER,
     SOURCES,
     SYMBOLS,
@@ -54,6 +55,7 @@ from pipeline.proxy import PROXY, PROXY_NAME, align, proxy_sleeves
 from pipeline.ledger import apply_mark, new_ledger
 from pipeline.risk import (
     base_allocation,
+    drop_untradeable,
     equal_risk_weights,
     long_run_return,
     monthly_returns,
@@ -137,8 +139,15 @@ def _prior(sleeve: Dict[str, Any]) -> Dict[str, Any]:
         "note": (
             "장기 평균 기대 연 %.1f%%: 바스켓 %s~%s 연복리 %.1f%%의 %.0f%%(생존 편향 감안, %.0f~%.0f%%로 제한). "
             "전망은 예측력만큼만 이 값에서 벗어납니다."
-            % (prior * 100, info["start"], info["end"], info["cagr"] * 100,
-               PRIOR_HAIRCUT * 100, PRIOR_MIN * 100, PRIOR_MAX * 100)
+            % (
+                prior * 100,
+                info["start"],
+                info["end"],
+                info["cagr"] * 100,
+                PRIOR_HAIRCUT * 100,
+                PRIOR_MIN * 100,
+                PRIOR_MAX * 100,
+            )
         ),
     }
 
@@ -156,7 +165,9 @@ def build_book(
 ) -> Dict[str, Any]:
     by_code = (track or {}).get("by_code") or {}
     prepared = [
-        prepare_sleeve(code, sleeves[code], asof, (by_code.get(code) or {}).get(str(TRACK_H)))
+        prepare_sleeve(
+            code, sleeves[code], asof, (by_code.get(code) or {}).get(str(TRACK_H))
+        )
         for code in SLEEVE_ORDER
     ]
     review_weight, review_note = _review_weight(track, review)
@@ -212,7 +223,13 @@ def build_book(
             if base_info.get("rate_block"):
                 blocked = (
                     "미국 10년물 금리가 %d개월 동안 %+.2f%%p(%s 말 %.2f%%) 올라 기준 %+.2f%%p 이상이라 금리 상승기로 보고 TMF를 담지 않습니다."
-                    % (rate_info["lookback"], rate_info["change"], rate_info["month"], rate_info["level"] or 0, rate_info["threshold"])
+                    % (
+                        rate_info["lookback"],
+                        rate_info["change"],
+                        rate_info["month"],
+                        rate_info["level"] or 0,
+                        rate_info["threshold"],
+                    )
                 )
             elif hedge_corr is None:
                 blocked = "주식 슬리브와의 상관을 잴 표본이 없어 헤지로 넣지 않습니다."
@@ -223,15 +240,25 @@ def build_book(
                 )
         rv = review_rows.get(code) or {}
         review_mult = num(rv.get("multiplier"))
-        review_eff = 1.0 + review_weight * ((review_mult if review_mult is not None else 1.0) - 1.0)
+        review_eff = 1.0 + review_weight * (
+            (review_mult if review_mult is not None else 1.0) - 1.0
+        )
         if row["stale"] or (code == HEDGE_SLEEVE and not base_info["hedge_on"]):
             pass
         else:
-            multiplier = max(0.0, min(TILT_MAX, tilt["multiplier"] * carry * review_eff))
+            multiplier = max(
+                0.0, min(TILT_MAX, tilt["multiplier"] * carry * review_eff)
+            )
             if review_mult is not None and abs(review_eff - 1.0) >= 0.005:
                 notes.append(
                     "종합 판단(%s) 배수 %.2f를 %.0f%%만 반영해 %.2f를 곱합니다: %s"
-                    % (rv.get("stance") or "—", review_mult, review_weight * 100, review_eff, rv.get("why") or "")
+                    % (
+                        rv.get("stance") or "—",
+                        review_mult,
+                        review_weight * 100,
+                        review_eff,
+                        rv.get("why") or "",
+                    )
                 )
             scale = base_info.get("hedge_scale", 1.0)
             if code == HEDGE_SLEEVE and scale < 1.0:
@@ -302,7 +329,16 @@ def build_book(
                 "review_eff": review_eff,
                 "review": {
                     k: rv.get(k)
-                    for k in ("stance", "site_view", "our_view", "record", "issues", "evidence", "confidence", "why")
+                    for k in (
+                        "stance",
+                        "site_view",
+                        "our_view",
+                        "record",
+                        "issues",
+                        "evidence",
+                        "confidence",
+                        "why",
+                    )
                 }
                 if rv
                 else None,
@@ -320,7 +356,9 @@ def build_book(
         for code in SLEEVE_ORDER
     }
     weights = scale_weights(mix, vols, corr)
-    trends = {code: sleeve_trail(sleeves[code], asof, code=code) for code in SLEEVE_ORDER}
+    trends = {
+        code: sleeve_trail(sleeves[code], asof, code=code) for code in SLEEVE_ORDER
+    }
     for card in cards:
         info = trends[card["code"]]
         card["trend"] = info
@@ -331,17 +369,50 @@ def build_book(
                 if weights[card["code"]] > 0
                 else "비중을 0(현금)으로 둡니다"
             )
-            card["blocked"] = (
-                "직전 %d개월 수익이 %+.1f%%(%s 말 기준)로 하락 추세라 %s. 플러스로 돌아서면 다시 담습니다."
-                % (info["lookback"], info["trail"] * 100, info["month"], kept)
+            card[
+                "blocked"
+            ] = "직전 %d개월 수익이 %+.1f%%(%s 말 기준)로 하락 추세라 %s. 플러스로 돌아서면 다시 담습니다." % (
+                info["lookback"],
+                info["trail"] * 100,
+                info["month"],
+                kept,
             )
         elif info.get("reentry"):
             card["trend_note"] = (
                 "직전 %d개월 수익이 %+.1f%%로 깊게 빠졌지만 최근 %d개월이 %+.1f%%로 반등해 추세 이탈을 풀고 다시 담습니다(조기 재진입)."
-                % (info["lookback"], info["trail"] * 100, info["fast_lookback"], info["fast"] * 100)
+                % (
+                    info["lookback"],
+                    info["trail"] * 100,
+                    info["fast_lookback"],
+                    info["fast"] * 100,
+                )
             )
     hedge_info = market_hedge.decide(market, weights, asof)
     weights[MARKET_HEDGE] = hedge_info["weight"]
+    # 체결 불가(기준금액×비중 < 최소 주문) 목표는 0. 추세 하한 2.5%×1000=25 < BTC 50 같은 경우를 막는다.
+    tradeable = drop_untradeable(weights, SIZING_USDT)
+    weights = tradeable["weights"]
+    for code, info in (tradeable.get("dropped") or {}).items():
+        if code == MARKET_HEDGE:
+            hedge_info["weight"] = 0.0
+            hedge_info["note"] = (
+                (hedge_info.get("note") or "")
+                + " 다만 목표 명목 %.0f USDT가 최소 주문 %.0f USDT보다 작아 헤지를 끕니다."
+                % (info["notional"], info["min_notional"])
+            ).strip()
+            continue
+        card = next((row for row in cards if row["code"] == code), None)
+        if not card:
+            continue
+        note = (
+            "기준금액 %.0f USDT 기준 목표 명목 %.0f USDT가 최소 주문 %.0f USDT보다 작아 비중을 0으로 둡니다(체결 불가)."
+            % (SIZING_USDT, info["notional"], info["min_notional"])
+        )
+        if card.get("blocked"):
+            card["blocked"] = card["blocked"] + " " + note
+        else:
+            card["blocked"] = note
+    hedge_info["weight"] = float(weights.get(MARKET_HEDGE) or 0.0)
     hedge_info["funding_ann"] = num((marks.get(MARKET_HEDGE) or {}).get("funding_ann"))
     if hedge_info["funding_ann"] is not None:
         funding[MARKET_HEDGE] = hedge_info["funding_ann"]
@@ -358,16 +429,24 @@ def build_book(
     mix_vol = port_vol(mix, vols, corr)
     mu_raw_map = {card["code"]: card["mu_raw"] for card in cards}
     mu_map = {card["code"]: card["mu"] for card in cards}
-    spy_rets = market_hedge.monthly_returns(market, returns["ends"]) if returns else None
+    spy_rets = (
+        market_hedge.monthly_returns(market, returns["ends"]) if returns else None
+    )
     blocks = rate_mod.blocks_at(rates, returns["ends"]) if returns else None
-    wf = walk_forward(returns, funding, hedge=spy_rets, rate_blocks=blocks) if returns else None
+    wf = (
+        walk_forward(returns, funding, hedge=spy_rets, rate_blocks=blocks)
+        if returns
+        else None
+    )
     if wf:
         hedge_info["backtest_share"] = wf.get("market_hedge_share")
         hedge_info["backtest_avg"] = wf.get("market_hedge_avg")
     factsheet = build_factsheet(
         wf, mix, weights, mu_raw_map, mu_map, funding, mix_vol, pvol
     )
-    factsheet["proxy"] = _proxy_check(proxy, sleeves, funding, factsheet.get("path"), market, rates)
+    factsheet["proxy"] = _proxy_check(
+        proxy, sleeves, funding, factsheet.get("path"), market, rates
+    )
     if wf:
         factsheet["years"] = _year_returns(wf["order_net"], wf["ends"])
     order_book = factsheet["books"]["order"]
@@ -442,16 +521,34 @@ def _review_weight(
     if n >= REVIEW_FULL_N and ic is not None:
         if ic <= 0:
             return 0.0, "종합 판단의 1개월 실전 순위 IC가 %+.2f(%d일)라 반영하지 않습니다." % (ic, n)
-        return min(1.0, REVIEW_WEIGHT + ic), "종합 판단의 1개월 실전 순위 IC %+.2f(%d일)로 반영 강도를 정했습니다." % (ic, n)
-    return REVIEW_WEIGHT, "종합 판단 자체의 실전 기록이 %d일뿐이라(%d일 필요) 배수의 절반만 반영합니다." % (n, REVIEW_FULL_N)
+        return min(
+            1.0, REVIEW_WEIGHT + ic
+        ), "종합 판단의 1개월 실전 순위 IC %+.2f(%d일)로 반영 강도를 정했습니다." % (ic, n)
+    return REVIEW_WEIGHT, "종합 판단 자체의 실전 기록이 %d일뿐이라(%d일 필요) 배수의 절반만 반영합니다." % (
+        n,
+        REVIEW_FULL_N,
+    )
 
 
 def _review_public(
     review: Optional[Dict[str, Any]], weight: float, note: str
 ) -> Dict[str, Any]:
-    out: Dict[str, Any] = {"present": bool(review), "weight": weight, "weight_note": note}
+    out: Dict[str, Any] = {
+        "present": bool(review),
+        "weight": weight,
+        "weight_note": note,
+    }
     if review:
-        for key in ("date", "headline", "summary", "track_verdict", "self_check", "cross_checks", "portfolio_risks", "watch"):
+        for key in (
+            "date",
+            "headline",
+            "summary",
+            "track_verdict",
+            "self_check",
+            "cross_checks",
+            "portfolio_risks",
+            "watch",
+        ):
             out[key] = review.get(key)
     return out
 
@@ -467,9 +564,15 @@ def _proxy_check(
     """같은 규칙을 실제 지수(생존편향 없음)에 돌린 결과. 본 검증 경로에 선도 얹는다."""
     psl = proxy_sleeves(proxy, sleeves)
     returns = monthly_returns(psl) if psl else None
-    spy_rets = market_hedge.monthly_returns(market, returns["ends"]) if returns else None
+    spy_rets = (
+        market_hedge.monthly_returns(market, returns["ends"]) if returns else None
+    )
     blocks = rate_mod.blocks_at(rates, returns["ends"]) if returns else None
-    wf = walk_forward(returns, funding, hedge=spy_rets, rate_blocks=blocks) if returns else None
+    wf = (
+        walk_forward(returns, funding, hedge=spy_rets, rate_blocks=blocks)
+        if returns
+        else None
+    )
     if not wf:
         return None
     ends = wf["ends"]
@@ -528,13 +631,13 @@ RULES = [
     "기본 비중은 최근 3년 월간 수익의 흔들림과 ‘같이 움직이는 정도’를 보고, 위험이 비슷해지도록 나눕니다. 매일 다시 계산합니다.",
     "TMF는 주식이 빠질 때 오르는 보험 상품입니다. 최근 3년 주식과 반대로 움직일수록(상관 −0.2 이하) 보험 비중을 키우고, 같이 움직이면(상관 +0.1 이상) 담지 않습니다. 그 사이는 비례합니다.",
     "각 분석 사이트의 전망은 비중을 0.4~1.6배 사이에서만 늘리거나 줄입니다. 얼마나 반영할지는 기록 검증으로 정합니다: 과거 재현(백테스트) 예측력이 0 이하면 조정을 절반으로, 실전 기록(사이트가 실제로 낸 전망을 1주~1년 뒤 채점)이 쌓이기 전(1개월 겹치지 않는 표본 20개 미만)에는 반영 비율을 한 번 더 절반으로 줄입니다. 실전 80% 구간 적중이 55% 미만·97% 초과면 절반, 실전 방향 적중이 45% 미만이면 0입니다.",
-    "매일 15:00 별도의 독립 종합 판단이 일곱 사이트 분석을 비판적으로 검토합니다(기록 검증, 내적 일관성, 핵심 주장 사실 확인, 사이트 간 충돌). 판단은 상품별 배수(0.6~1.3)만 내고 비중을 직접 정하지 않습니다. 판단 자체의 실전 기록이 12일 쌓이기 전에는 배수의 절반만, 그 뒤에는 순위 IC가 0 이하면 반영하지 않습니다.",
+    "매일 07:00 별도의 독립 종합 판단이 일곱 사이트 분석을 비판적으로 검토합니다(기록 검증, 내적 일관성, 핵심 주장 사실 확인, 사이트 간 충돌). 판단은 상품별 배수(0.6~1.3)만 내고 비중을 직접 정하지 않습니다. 판단 자체의 실전 기록이 12일 쌓이기 전에는 배수의 절반만, 그 뒤에는 순위 IC가 0 이하면 반영하지 않습니다.",
     "선물을 들고 내는 보유비용(펀딩)이 크면 비중을 줄입니다(조정 배수 0~1.2). 전망 조정과 비용 조정을 합쳐 1.6배를 넘기지 않습니다. (가정 수익÷위험 %.1f 기준)"
     % PRIOR_SHARPE,
     "추세 이탈(2026-12-06~): 직전 달 말 기준 10개월 수익이 마이너스인 상품은 비중을 2.5%만 남기고 나머지는 현금으로 둡니다(다른 상품으로 옮기지 않음, 2.5% 하한은 반등을 덜 놓치려는 것으로 지수 대용 검증에서 샤프 0.95→0.98, 최대 낙폭 −11.7%→−13.6%). 플러스로 돌아서면 다시 담습니다. 2003~2026년 검증(사이트 이력)에서 연수익 16.3%→13.0%, 수익÷위험은 거의 같고(1.22→1.21), 최대 낙폭이 −25.2%→−12.1%, 2022년 1~10월 손실이 −24.9%→−7.5%로 줄었습니다. 실제 지수로 돌린 검증에서도 최대 낙폭 −23.5%→−13.4%입니다. 대가는 빠졌다 바로 반등하는 장(2011년 등)에서 반등을 놓치는 것입니다. 다만 주식 4종이 10개월 −20% 이하로 깊게 빠진 뒤 최근 3개월이 플러스로 돌아서면 공포 바닥 반등을 덜 놓치도록 일찍 다시 담습니다(조기 재진입, 지수 대용 검증에서 최대 낙폭 −13.4%→−11.7%).",
     "금리 추세 조건(2026-12-06~): 직전 달 말 기준 미국 10년물 금리가 12개월 동안 0.25%p 이상 올랐으면 TMF(장기채 3배)를 담지 않습니다. 금리 급등기(2022년)에 TMF가 크게 빠지는 것을 막기 위한 것이고, 폭락장에서는 보통 금리가 내려 이 조건이 꺼지므로 위기 헤지 역할은 남습니다. 2003~2026년 실제 지수 검증에서 수익÷위험은 같고(0.98), 최대 낙폭 −13.6%→−11.0%, 2022년 손실 −11.2%→−6.3%로 줄었습니다.",
     "시장 헤지: 직전 달 말 기준 SPY 10개월 수익이 마이너스(미국장 하락 추세)면 추세 이탈 뒤 남은 주식 4종(DRAM·ARTY·XBI·XLE) 비중 합만큼 SPY를 숏하고, 플러스면 끕니다. 2003~2026년 검증에서 수익은 거의 같고(연 17.5%→17.4%) 최대 낙폭이 −27.7%→−21.9%로 줄었습니다. 효과는 2008년 같은 큰 하락장에 몰려 있어 평소에는 꺼져 있습니다. 개별 상품을 숏하는 방식은 검증에서 오히려 나빠 쓰지 않습니다.",
-    "조정이 끝난 목표 비중을 그대로 주문합니다. 총노출·종목·연 흔들림 축소 한도는 해제되어 있습니다(2026-12-01~). 이전 운용 기록·손익 곡선은 이어서 표시합니다.",
+    "조정이 끝난 뒤 한 상품 비중은 최대 25%까지만 담습니다(2026-12-13~, 넘는 분은 현금). 총노출·연 흔들림 축소 한도는 해제되어 있습니다. 기준금액×비중이 그 상품 최소 주문보다 작으면 목표를 0으로 둡니다(예: BTC 최소 약 50 USDT). 이전 운용 기록·손익 곡선은 이어서 표시합니다.",
     "목표와 지금 보유의 차이가 아주 작으면(지갑의 1%p 또는 최소 주문 금액 미만) 거래하지 않습니다. 목표가 0이면 항상 닫습니다.",
     "호가 간격이 너무 넓거나(30bp 초과), 선물 가격과 ETF 가격 차이가 5%를 넘거나, 주문이 하루 거래대금의 5%를 넘으면 그 주문은 건너뜁니다.",
     "위 규칙은 1999년부터 매달 ‘그때까지 알 수 있던 자료만’으로 다시 돌려 검증합니다. 구성종목으로 만든 가상지수는 살아남은 종목만 담아 과거가 좋게 보일 수 있어, 같은 규칙을 실제 시장 지수에도 함께 보여 줍니다. 사이트 전망으로 비중을 조정한 효과는 과거 기록이 없어 검증에서 빠집니다.",
@@ -620,6 +723,7 @@ def _stance(
         "위험균등에 전망·펀딩을 가감한 구성입니다",
         "과거 36개월 변동성·상관으로 위험균등 비중을 만들고, 각 사이트 전망과 펀딩 비용으로 그 비중만 늘리거나 줄였습니다. "
         + hedge
-        + " 목표 비중을 축소 없이 그대로 주문합니다."
+        + " 한 상품은 최대 %.0f%%까지만 담고, 기준금액으로 최소 주문을 못 채우면 그 목표는 0으로 둡니다."
+        % (MAX_WEIGHT * 100)
         + late,
     )
