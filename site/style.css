@@ -254,6 +254,33 @@ canvas { cursor: crosshair; }
   background: #fdecec;
   border-color: #f0b4b4;
 }
+/* 다크 테마에서도 화살표가 선에 묻히지 않게 */
+:root[data-theme="dark"] .trade-mark.buy {
+  color: #041f12;
+  background: #2fcf91;
+  border-color: #7dffc0;
+  box-shadow: 0 0 0 1px rgba(47, 207, 145, .35), 0 1px 4px rgba(0,0,0,.35);
+}
+:root[data-theme="dark"] .trade-mark.sell {
+  color: #2a0606;
+  background: #ff6b6b;
+  border-color: #ffb0b0;
+  box-shadow: 0 0 0 1px rgba(255, 107, 107, .35), 0 1px 4px rgba(0,0,0,.35);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .trade-mark.buy {
+    color: #041f12;
+    background: #2fcf91;
+    border-color: #7dffc0;
+    box-shadow: 0 0 0 1px rgba(47, 207, 145, .35), 0 1px 4px rgba(0,0,0,.35);
+  }
+  :root:not([data-theme="light"]) .trade-mark.sell {
+    color: #2a0606;
+    background: #ff6b6b;
+    border-color: #ffb0b0;
+    box-shadow: 0 0 0 1px rgba(255, 107, 107, .35), 0 1px 4px rgba(0,0,0,.35);
+  }
+}
 .modal[hidden] { display: none !important; }
 .modal {
   position: fixed;
