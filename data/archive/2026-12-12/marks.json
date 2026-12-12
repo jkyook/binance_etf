@@ -1,0 +1,98 @@
+{
+  "DRAM": {
+    "symbol": "DRAMUSDT",
+    "mark": 40.62,
+    "index": 40.60195023,
+    "funding_interval_h": 8.0,
+    "funding_ann": 0.05289263666666669,
+    "funding_raw": 0.05289263666666669,
+    "funding_n": 90,
+    "funding_note": "최근 90회 펀딩 평균은 연 +5.3%입니다.",
+    "quote_volume": 105974568.8043,
+    "spread_bp": 2.4621445278832974
+  },
+  "ARTY": {
+    "symbol": "ARTYUSDT",
+    "mark": 58.85800333,
+    "index": 58.81494014,
+    "funding_interval_h": 8.0,
+    "funding_ann": -0.009530606250000004,
+    "funding_raw": -0.009530606250000004,
+    "funding_n": 72,
+    "funding_note": "최근 72회 펀딩 평균은 연 -1.0%입니다.",
+    "quote_volume": 340309.7443,
+    "spread_bp": 18.696354210928774
+  },
+  "XBI": {
+    "symbol": "XBIUSDT",
+    "mark": 156.49925441,
+    "index": 156.49925441,
+    "funding_interval_h": 8.0,
+    "funding_ann": 0.010004406666666663,
+    "funding_raw": 0.010004406666666663,
+    "funding_n": 90,
+    "funding_note": "최근 90회 펀딩 평균은 연 +1.0%입니다.",
+    "quote_volume": 731635.9693,
+    "spread_bp": 8.305913171263066
+  },
+  "XLE": {
+    "symbol": "XLEUSDT",
+    "mark": 58.89995367,
+    "index": 58.90992013,
+    "funding_interval_h": 8.0,
+    "funding_ann": 0.021264535000000008,
+    "funding_raw": 0.021264535000000008,
+    "funding_n": 90,
+    "funding_note": "최근 90회 펀딩 평균은 연 +2.1%입니다.",
+    "quote_volume": 937235.052,
+    "spread_bp": 3.3955857385392227
+  },
+  "XAU": {
+    "symbol": "XAUUSDT",
+    "mark": 3735.06755423,
+    "index": 3734.98012466,
+    "funding_interval_h": 4.0,
+    "funding_ann": 0.04932135499999999,
+    "funding_raw": 0.04932135499999999,
+    "funding_n": 180,
+    "funding_note": "최근 180회 펀딩 평균은 연 +4.9%입니다.",
+    "quote_volume": 2059220411.19,
+    "spread_bp": 0.026773295779908193
+  },
+  "BTC": {
+    "symbol": "BTCUSDT",
+    "mark": 47560.0,
+    "index": 47585.87934783,
+    "funding_interval_h": 8.0,
+    "funding_ann": 0.03689310500000001,
+    "funding_raw": 0.03689310500000001,
+    "funding_n": 90,
+    "funding_note": "최근 90회 펀딩 평균은 연 +3.7%입니다.",
+    "quote_volume": 10667277965.66,
+    "spread_bp": 0.021026094434191966
+  },
+  "TMF": {
+    "symbol": "TMFUSDT",
+    "mark": 30.02,
+    "index": 30.01888653,
+    "funding_interval_h": 8.0,
+    "funding_ann": 0.015879568333333333,
+    "funding_raw": 0.015879568333333333,
+    "funding_n": 90,
+    "funding_note": "최근 90회 펀딩 평균은 연 +1.6%입니다.",
+    "quote_volume": 645359.8645,
+    "spread_bp": 6.660006660006518
+  },
+  "SPY": {
+    "symbol": "SPYUSDT",
+    "mark": 709.37,
+    "index": 709.17983467,
+    "funding_interval_h": 8.0,
+    "funding_ann": 0.034330561666666655,
+    "funding_raw": 0.034330561666666655,
+    "funding_n": 90,
+    "funding_note": "최근 90회 펀딩 평균은 연 +3.4%입니다.",
+    "quote_volume": 160650478.3595,
+    "spread_bp": 0.14097115025397228
+  }
+}
