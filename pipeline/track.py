@@ -168,7 +168,7 @@ def review_history(
     """최근 판단(asof 이전 limit 건)의 배수·이유와 그 뒤 지금까지의 실제 수익을 나란히.
 
     판단 날짜 직전 미국 종가 → 가장 최근 종가. 아직 기간이 짧아 노이즈가 크다(성적표가 아니라 되돌아보기용).
-    상대 수익 = 그 상품 수익 − 일곱 상품 평균. 배수 > 1 이면 상대 수익 > 0 이 맞은 것.
+    상대 수익 = 그 상품 수익 − 여덟 상품 평균. 배수 > 1 이면 상대 수익 > 0 이 맞은 것.
     """
     if not os.path.isdir(REVIEW_DIR):
         return []
@@ -192,7 +192,7 @@ def review_history(
             if start is None or start >= len(days) - 1:
                 continue
             real[code] = (series[days[-1]] / series[days[start]] - 1.0, days[start], days[-1])
-        # 일곱 상품 수익이 다 있어야 평균 대비 상대 수익을 낸다(일부만 있으면 평균이 왜곡된다)
+        # 여덟 상품 수익이 다 있어야 평균 대비 상대 수익을 낸다(일부만 있으면 평균이 왜곡된다)
         mean = (sum(v[0] for v in real.values()) / len(real)) if len(real) == len(SLEEVE_ORDER) else None
         rows: Dict[str, Any] = {}
         mults, rels, hits = [], [], []

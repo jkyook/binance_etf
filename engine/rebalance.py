@@ -6,8 +6,8 @@
     ETF_LIVE_CONFIRM=YES
     --live
 
-대상 심볼은 DRAMUSDT, ARTYUSDT, XBIUSDT, XLEUSDT, XAUUSDT, BTCUSDT, TMFUSDT 와 시장 헤지 SPYUSDT 뿐입니다
-(XLE 는 2026-12-01, XAU 는 2026-12-03, BTC 는 2026-12-06 편입).
+대상 심볼은 DRAMUSDT, ARTYUSDT, XBIUSDT, XLEUSDT, XAUUSDT, BTCUSDT, TMFUSDT, XLP 대용 KOUSDT·WMTUSDT·COSTUSDT 와 시장 헤지 SPYUSDT 뿐입니다
+(XLE 는 2026-12-01, XAU 는 2026-12-03, BTC 는 2026-12-06, XLP 대용은 2026-12-24 편입).
 다른 포지션은 읽지도, 닫지도 않습니다.
 
 멈춤: 저장소 루트에 HALT 파일을 두거나 ETF_HALT=1 이면 주문하지 않고 기록만 남긴다.
@@ -48,9 +48,11 @@ from pipeline.config import (  # noqa: E402
     EQUITY_SLEEVES,
     MARKET_HEDGE,
     MARKET_HEDGE_RATIO,
+    SLEEVE_LEGS,
     SLEEVE_ORDER,
-    SYMBOLS,
     TRADE_ORDER,
+    TRADE_SYMBOLS,
+    legs_of,
 )
 
 FAPI = "https://fapi.binance.com"
@@ -59,7 +61,8 @@ SNAPSHOT_DIR = os.path.join(ROOT, "data", "snapshots")
 LIVE_DIR = os.path.join(ROOT, "state", "live")
 LIVE_PUBLIC = os.path.join(ROOT, "state", "live_public.json")
 HALT_PATH = os.path.join(ROOT, "HALT")
-ALLOW = {SYMBOLS[code]: code for code in TRADE_ORDER}
+# 심볼 → 계약 이름(KOUSDT → KO). 슬리브 코드는 config.LEG_PARENT 로 찾는다.
+ALLOW = {symbol: symbol[:-4] for symbol in TRADE_SYMBOLS}
 
 
 def _env(name: str) -> str:
@@ -162,6 +165,7 @@ def load_market() -> Dict[str, Dict[str, float]]:
         ticker = public_get("/fapi/v1/ticker/24hr?symbol=" + symbol)
         out[symbol] = {
             "mark": float(premium.get("markPrice") or 0),
+            "index": float(premium.get("indexPrice") or 0),
             "bid": float(top.get("bidPrice") or 0),
             "ask": float(top.get("askPrice") or 0),
             "quote_volume": float(ticker.get("quoteVolume") or 0),
@@ -256,11 +260,18 @@ def target_orders(
     weights = book.get("weights") or {}
     sleeves = {row["code"]: row for row in book.get("sleeves") or []}
     orders = []
-    for code in TRADE_ORDER:
-        symbol = SYMBOLS[code]
-        card = sleeves.get(code) or {}
+    for code, symbol, share in [
+        (code, symbol, share) for code in TRADE_ORDER for symbol, share in legs_of(code)
+    ]:
+        split = code in SLEEVE_LEGS
+        weight = float(weights.get(code) or 0) * share
+        # 나눠 담는 슬리브의 카드 가격은 묶음 가격이라 개별 계약에는 쓰지 않는다.
+        card = {} if split else sleeves.get(code) or {}
         quote = (market or {}).get(symbol) or {}
         mark = float(quote.get("mark") or card.get("mark") or 0)
+        if split and weight == 0 and abs(float(positions.get(symbol) or 0)) < 1e-12:
+            orders.append(_skip(symbol, "목표 0, 보유 없음.", 0.0, 0.0, "flat"))
+            continue
         if (
             code == MARKET_HEDGE
             and abs(float(weights.get(code) or 0)) < 1e-12
@@ -272,7 +283,7 @@ def target_orders(
             raise SystemExit("%s 마크 가격이 없습니다. 일일 분석을 다시 실행하세요." % symbol)
         spec = specs[symbol]
         current = float(positions.get(symbol) or 0)
-        target_notional = equity * float(weights.get(code) or 0)
+        target_notional = equity * weight
         target_qty = target_notional / mark
         if 0 < abs(target_notional) < spec["min_notional"]:
             if abs(current) < 1e-12:
@@ -335,7 +346,7 @@ def target_orders(
                         )
                     )
                     continue
-            etf = float(card.get("etf_price") or 0)
+            etf = float((quote.get("index") if split else card.get("etf_price")) or 0)
             if etf > 0 and abs(mark / etf - 1.0) > MAX_BASIS:
                 orders.append(
                     _skip(
@@ -432,8 +443,9 @@ def min_equity(
     need = 0.0
     for code in TRADE_ORDER:
         weight = abs(float(weights.get(code) or 0))
-        if weight > 0 and SYMBOLS[code] in specs:
-            need = max(need, specs[SYMBOLS[code]]["min_notional"] / weight)
+        for symbol, share in legs_of(code):
+            if weight > 0 and symbol in specs:
+                need = max(need, specs[symbol]["min_notional"] / (weight * share))
     return need
 
 
@@ -553,10 +565,14 @@ def public_summary(
     weights = book.get("weights") or {}
     rows = []
     for code in TRADE_ORDER:
-        symbol = SYMBOLS[code]
-        order = next((o for o in orders if o["symbol"] == symbol), None) or {}
+        symbols = [symbol for symbol, _ in legs_of(code)]
+        found = [o for o in orders if o["symbol"] in symbols]
+        # 나눠 담는 슬리브는 한 계약이라도 주문했으면 주문으로 본다.
+        placed = [o for o in found if o.get("action") == "order"]
+        order = (placed or found or [{}])[0]
         actual = (
-            positions_after.get(symbol, 0.0) * marks.get(symbol, 0.0) / equity
+            sum(positions_after.get(s, 0.0) * marks.get(s, 0.0) for s in symbols)
+            / equity
             if equity > 0
             else 0.0
         )
@@ -569,10 +585,25 @@ def public_summary(
             or ("거래대금 한도로 줄였습니다." if order.get("note") else ""),
             "reason_code": order.get("reason_code") or "",
         }
-        if order.get("action") == "order":
+        if placed:
             row["side"] = order["side"]
-            row["fill_ratio"] = order.get("fill_ratio")
-            row["slippage_bp"] = order.get("slippage_bp")
+            for key in ("fill_ratio", "slippage_bp"):
+                pairs = [(o[key], o.get("notional") or 0) for o in placed if o.get(key) is not None]
+                total = sum(size for _, size in pairs)
+                row[key] = (
+                    sum(value * size for value, size in pairs) / total if total > 0 else None
+                )
+            if len(symbols) > 1:
+                row["legs"] = [
+                    {
+                        "code": ALLOW[o["symbol"]],
+                        "action": o.get("action"),
+                        "side": o.get("side"),
+                        "fill_ratio": o.get("fill_ratio"),
+                        "reason": PUBLIC_REASON.get(o.get("reason_code") or "", ""),
+                    }
+                    for o in found
+                ]
         rows.append(row)
     return {
         "date": today,

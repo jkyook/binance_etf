@@ -20,8 +20,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CACHE = os.path.join(ROOT, "data", "proxy_monthly.json")
 
 # XLE 는 야후에 S&P 에너지 지수가 없어 실제 ETF 수정주가(1999-01~)를 쓴다. 실제 펀드라 생존편향이 없다.
-PROXY = {"DRAM": "^SOX", "ARTY": "^NDX", "XBI": "^NBI", "XLE": "XLE"}
-PROXY_NAME = {"DRAM": "반도체(^SOX)", "ARTY": "나스닥100(^NDX)", "XBI": "나스닥 바이오(^NBI)", "XLE": "에너지 ETF(XLE)"}
+PROXY = {"DRAM": "^SOX", "ARTY": "^NDX", "XBI": "^NBI", "XLE": "XLE", "XLP": "XLP"}
+PROXY_NAME = {"DRAM": "반도체(^SOX)", "ARTY": "나스닥100(^NDX)", "XBI": "나스닥 바이오(^NBI)", "XLE": "에너지 ETF(XLE)", "XLP": "필수소비재 ETF(XLP)"}
 
 
 def _fetch(symbol: str) -> Dict[str, float]:

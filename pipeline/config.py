@@ -8,11 +8,13 @@ KST = timezone(timedelta(hours=9))
 # XLE 는 2026-12-01 분산 슬리브로 편입(tools/diversifier_scan.py). 그 이전 장부·스냅샷은 4종 기록 그대로 둔다.
 # XAU(금, 바이낸스 XAUUSDT)는 2026-12-03 편입. 주식과 상관이 낮은 일반 슬리브(헤지 조건 없음), 분석은 dream-xau.vercel.app(저장소·Vercel 프로젝트 이름은 dream_gold/dream-gold, dream-gold.vercel.app 은 남의 사이트).
 # BTC(비트코인, 바이낸스 BTCUSDT)는 2026-12-06 편입. 분석은 dream-btc.vercel.app(저장소 dream_btc). 주식 슬리브로 세지 않는 일반 슬리브.
-SLEEVE_ORDER = ["DRAM", "ARTY", "XBI", "XLE", "XAU", "BTC", "TMF"]
+# XLP(필수소비재, 분석 dream-xlp.vercel.app)는 2026-12-24 편입. 바이낸스에 XLP 무기한이 없어
+# KO 50·WMT 25·COST 25 세 무기한으로 대신 담는다(SLEEVE_LEGS). XLP 와 10년 월수익 상관 0.89, 추적오차 연 6.8%.
+SLEEVE_ORDER = ["DRAM", "ARTY", "XBI", "XLE", "XLP", "XAU", "BTC", "TMF"]
 # 이력이 다른 슬리브보다 늦게 시작하는 슬리브(BTC 2014-09~). 공통 월 계산에서 빼고, 시작 전 달은
 # 수익 0·비중 0으로 둔다(36개월 창이 다 차야 위험균등에 들어간다). 그래야 검증 기간이 1999년부터 유지된다.
 LATE_SLEEVES = ["BTC"]
-EQUITY_SLEEVES = ["DRAM", "ARTY", "XBI", "XLE"]
+EQUITY_SLEEVES = ["DRAM", "ARTY", "XBI", "XLE", "XLP"]
 HEDGE_SLEEVE = "TMF"
 
 SOURCES = {
@@ -44,7 +46,23 @@ RATE_GATE_YAHOO = "^TNX"
 RATE_GATE_LOOKBACK = 12
 RATE_GATE_RISE = 0.25
 TRADE_ORDER = SLEEVE_ORDER + [MARKET_HEDGE]
-SYMBOLS = {code: code + "USDT" for code in TRADE_ORDER}
+# 여러 계약으로 나눠 담는 슬리브: (계약 이름, 슬리브 비중 안의 몫). 몫의 합은 1.
+SLEEVE_LEGS = {"XLP": [("KO", 0.50), ("WMT", 0.25), ("COST", 0.25)]}
+# 묶음 가격 = LEG_REF_PRICE × Σ 몫 × 마크 ÷ 기준가. 기준가는 2026-12-23 종가로 고정한다(장부가 하루 수익을 이 비율로 잰다).
+# 구성 종목이 액면분할하면 그 종목 기준가도 같은 비율로 나눠야 한다.
+LEG_REF = {"KO": 93.59, "WMT": 123.35, "COST": 1046.57}
+LEG_REF_PRICE = {"XLP": 88.37}
+LEG_PARENT = {leg: code for code, rows in SLEEVE_LEGS.items() for leg, _ in rows}
+
+
+def legs_of(code):
+    """슬리브 → [(바이낸스 심볼, 몫)]. 보통 슬리브는 자기 계약 하나."""
+    return [(leg + "USDT", share) for leg, share in SLEEVE_LEGS.get(code, [(code, 1.0)])]
+
+
+# 표시용 이름. 여러 계약이면 주문 심볼이 아니므로 주문·시세에는 legs_of / TRADE_SYMBOLS 를 쓴다.
+SYMBOLS = {code: "+".join(sym for sym, _ in legs_of(code)) for code in TRADE_ORDER}
+TRADE_SYMBOLS = [sym for code in TRADE_ORDER for sym, _ in legs_of(code)]
 
 # 상관을 추정할 표본이 없을 때만 쓰는 보수적 가정.
 CORR = {
@@ -53,6 +71,7 @@ CORR = {
         "ARTY": 0.72,
         "XBI": 0.32,
         "XLE": 0.30,
+        "XLP": 0.15,
         "XAU": 0.05,
         "BTC": 0.35,
         "TMF": 0.0,
@@ -62,6 +81,7 @@ CORR = {
         "ARTY": 1.0,
         "XBI": 0.38,
         "XLE": 0.30,
+        "XLP": 0.25,
         "XAU": 0.05,
         "BTC": 0.40,
         "TMF": 0.0,
@@ -71,6 +91,7 @@ CORR = {
         "ARTY": 0.38,
         "XBI": 1.0,
         "XLE": 0.30,
+        "XLP": 0.30,
         "XAU": 0.05,
         "BTC": 0.30,
         "TMF": 0.0,
@@ -80,15 +101,27 @@ CORR = {
         "ARTY": 0.30,
         "XBI": 0.30,
         "XLE": 1.0,
+        "XLP": 0.30,
         "XAU": 0.15,
         "BTC": 0.15,
         "TMF": 0.0,
+    },
+    "XLP": {
+        "DRAM": 0.15,
+        "ARTY": 0.25,
+        "XBI": 0.30,
+        "XLE": 0.30,
+        "XLP": 1.00,
+        "XAU": 0.10,
+        "BTC": 0.10,
+        "TMF": 0.10,
     },
     "XAU": {
         "DRAM": 0.05,
         "ARTY": 0.05,
         "XBI": 0.05,
         "XLE": 0.15,
+        "XLP": 0.10,
         "XAU": 1.0,
         "BTC": 0.15,
         "TMF": 0.20,
@@ -98,6 +131,7 @@ CORR = {
         "ARTY": 0.40,
         "XBI": 0.30,
         "XLE": 0.15,
+        "XLP": 0.10,
         "XAU": 0.15,
         "BTC": 1.0,
         "TMF": 0.0,
@@ -107,6 +141,7 @@ CORR = {
         "ARTY": 0.0,
         "XBI": 0.0,
         "XLE": 0.0,
+        "XLP": 0.10,
         "XAU": 0.20,
         "BTC": 0.0,
         "TMF": 1.0,
@@ -141,6 +176,7 @@ DEFAULT_MIN_NOTIONAL = {
     "ARTY": 5.0,
     "XBI": 5.0,
     "XLE": 5.0,
+    "XLP": 20.0,  # 가장 작은 몫 25% 가 5 USDT 이상이어야 세 계약이 다 체결된다
     "XAU": 5.0,
     "BTC": 50.0,
     "TMF": 5.0,

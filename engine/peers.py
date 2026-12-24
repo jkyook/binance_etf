@@ -365,7 +365,7 @@ def build_hypo(
 
     실계좌는 규모·구성을 중간에 바꿔 같은 기간 ETF 와 바로 비교하기 어렵다. 펀딩·수수료는 넣지 않는다.
     """
-    from pipeline.config import SYMBOLS
+    from pipeline.config import TRADE_SYMBOLS
 
     if not start or base <= 0 or not history:
         return None
@@ -373,9 +373,9 @@ def build_hypo(
     start_ms = _parse_start_ms(start)
     legs = []
     for code, weight in weights.items():
-        if not weight or code not in SYMBOLS:
+        if not weight or code + "USDT" not in TRADE_SYMBOLS:
             continue
-        rows = _fetch_binance_hourly(SYMBOLS[code], start_ms)
+        rows = _fetch_binance_hourly(code + "USDT", start_ms)
         anchor = _anchor_price(rows, start_ts)
         if not rows or not anchor:
             return None

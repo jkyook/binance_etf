@@ -153,6 +153,7 @@ def _history(hedge=-0.6, months=130, late=None):
             "ARTY": 0.007 + 1.0 * factor + 0.03 * math.cos(t * 3.7),
             "XBI": 0.005 + 0.8 * factor + 0.04 * math.sin(t * 5.3 + 1.0),
             "XLE": 0.006 + 0.2 * factor + 0.04 * math.cos(t * 2.3 + 0.5),
+            "XLP": 0.005 + 0.3 * factor + 0.03 * math.sin(t * 4.7 + 0.2),
             "XAU": 0.006 + 0.05 * factor + 0.04 * math.sin(t * 3.1 + 0.7),
             "BTC": 0.010 + 0.6 * factor + 0.12 * math.sin(t * 1.3 + 0.4),
             "TMF": 0.002 + hedge * factor + 0.03 * math.cos(t * 4.1 + 2.0),
@@ -273,6 +274,7 @@ class BookTests(unittest.TestCase):
                     "ARTY": good,
                     "XBI": good,
                     "XLE": good,
+                    "XLP": good,
                     "XAU": good,
                     "BTC": good,
                     "TMF": good,
@@ -287,6 +289,7 @@ class BookTests(unittest.TestCase):
                     "ARTY": good,
                     "XBI": good,
                     "XLE": good,
+                    "XLP": good,
                     "XAU": good,
                     "BTC": good,
                     "TMF": good,
@@ -380,6 +383,7 @@ class BookTests(unittest.TestCase):
             "ARTY": 0.40,
             "XBI": 0.35,
             "XLE": 0.25,
+            "XLP": 0.15,
             "XAU": 0.18,
             "BTC": 0.70,
             "TMF": 0.50,
@@ -390,6 +394,7 @@ class BookTests(unittest.TestCase):
                 "ARTY": 0.7,
                 "XBI": 0.4,
                 "XLE": 0.1,
+                "XLP": 0.1,
                 "XAU": 0.0,
                 "BTC": 0.4,
                 "TMF": -0.4,
@@ -399,6 +404,7 @@ class BookTests(unittest.TestCase):
                 "ARTY": 1.0,
                 "XBI": 0.4,
                 "XLE": 0.0,
+                "XLP": 0.2,
                 "XAU": 0.05,
                 "BTC": 0.45,
                 "TMF": -0.3,
@@ -408,6 +414,7 @@ class BookTests(unittest.TestCase):
                 "ARTY": 0.4,
                 "XBI": 1.0,
                 "XLE": 0.1,
+                "XLP": 0.2,
                 "XAU": -0.05,
                 "BTC": 0.3,
                 "TMF": -0.2,
@@ -417,6 +424,17 @@ class BookTests(unittest.TestCase):
                 "ARTY": 0.0,
                 "XBI": 0.1,
                 "XLE": 1.0,
+                "XLP": 0.2,
+                "XAU": 0.1,
+                "BTC": 0.1,
+                "TMF": -0.1,
+            },
+            "XLP": {
+                "DRAM": 0.1,
+                "ARTY": 0.2,
+                "XBI": 0.2,
+                "XLE": 0.2,
+                "XLP": 1.0,
                 "XAU": 0.1,
                 "BTC": 0.1,
                 "TMF": -0.1,
@@ -426,6 +444,7 @@ class BookTests(unittest.TestCase):
                 "ARTY": 0.05,
                 "XBI": -0.05,
                 "XLE": 0.1,
+                "XLP": 0.1,
                 "XAU": 1.0,
                 "BTC": 0.1,
                 "TMF": 0.2,
@@ -435,6 +454,7 @@ class BookTests(unittest.TestCase):
                 "ARTY": 0.45,
                 "XBI": 0.3,
                 "XLE": 0.1,
+                "XLP": 0.1,
                 "XAU": 0.1,
                 "BTC": 1.0,
                 "TMF": -0.1,
@@ -444,6 +464,7 @@ class BookTests(unittest.TestCase):
                 "ARTY": -0.3,
                 "XBI": -0.2,
                 "XLE": -0.1,
+                "XLP": -0.1,
                 "XAU": 0.2,
                 "BTC": -0.1,
                 "TMF": 1.0,
@@ -572,6 +593,82 @@ class BookTests(unittest.TestCase):
         }
         self.assertAlmostEqual(close["BTCUSDT"]["quantity"], 0.002)
         self.assertTrue(close["BTCUSDT"]["reduceOnly"])
+
+    def _xlp_setup(self):
+        from pipeline.config import TRADE_SYMBOLS
+
+        specs = {
+            s: {"step": 0.01, "min_qty": 0.01, "tick": 0.01, "min_notional": 5.0}
+            for s in TRADE_SYMBOLS
+        }
+        market = {
+            s: {"mark": 100.0, "index": 100.0, "bid": 99.99, "ask": 100.01, "quote_volume": 1e7}
+            for s in TRADE_SYMBOLS
+        }
+        weights = {c: 0.0 for c in SLEEVE_ORDER}
+        weights["XLP"] = 0.20
+        # 카드 가격(88)은 XLP 값이라 개별 종목 괴리 검사에 쓰이면 안 된다.
+        book = {
+            "weights": weights,
+            "sleeves": [{"code": "XLP", "mark": 88.0, "etf_price": 88.0}],
+        }
+        return specs, market, weights, book
+
+    def test_xlp_splits_into_three_contracts(self):
+        from engine.rebalance import ALLOW
+
+        self.assertNotIn("XLPUSDT", ALLOW)
+        specs, market, weights, book = self._xlp_setup()
+        orders = target_orders(book, 1000, {}, 1000, specs, market)
+        got = {o["symbol"]: o["notional"] for o in orders if o["action"] == "order"}
+        self.assertEqual(set(got), {"KOUSDT", "WMTUSDT", "COSTUSDT"})
+        self.assertAlmostEqual(got["KOUSDT"], 100.0)
+        self.assertAlmostEqual(got["WMTUSDT"], 50.0)
+        self.assertAlmostEqual(got["COSTUSDT"], 50.0)
+        # 가장 작은 몫(5%)이 최소 주문 5 USDT 를 넘으려면 100 USDT.
+        self.assertAlmostEqual(min_equity(weights, specs), 100.0)
+        # 목표 0 이면 세 계약을 모두 reduce-only 로 닫는다.
+        weights["XLP"] = 0.0
+        held = {"KOUSDT": 1.0, "WMTUSDT": 0.5, "COSTUSDT": 0.5}
+        close = [o for o in target_orders(book, 1000, held, 1000, specs, market) if o["action"] == "order"]
+        self.assertEqual({o["symbol"]: o["quantity"] for o in close}, held)
+        self.assertTrue(all(o["reduceOnly"] and o["side"] == "SELL" for o in close))
+
+    def test_xlp_leg_basis_guard_uses_own_index(self):
+        specs, market, weights, book = self._xlp_setup()
+        market["COSTUSDT"]["index"] = 90.0
+        orders = {o["symbol"]: o for o in target_orders(book, 1000, {}, 1000, specs, market)}
+        self.assertEqual(orders["COSTUSDT"]["reason_code"], "basis")
+        self.assertEqual(orders["KOUSDT"]["action"], "order")
+
+    def test_xlp_composite_mark_and_summary(self):
+        from engine.rebalance import public_summary
+        from pipeline.config import LEG_REF, LEG_REF_PRICE, SLEEVE_LEGS
+        from pipeline.run_daily import combine_legs
+
+        self.assertAlmostEqual(sum(s for _, s in SLEEVE_LEGS["XLP"]), 1.0)
+        legs = {
+            leg + "USDT": {"mark": ref, "index": ref, "funding_ann": 0.04, "funding_raw": 0.04,
+                           "funding_n": 90, "quote_volume": 1e6, "spread_bp": 5.0}
+            for leg, ref in LEG_REF.items()
+        }
+        self.assertAlmostEqual(combine_legs("XLP", legs)["mark"], LEG_REF_PRICE["XLP"])
+        legs["KOUSDT"]["mark"] *= 1.10
+        self.assertAlmostEqual(combine_legs("XLP", legs)["mark"], LEG_REF_PRICE["XLP"] * 1.05)
+        self.assertAlmostEqual(combine_legs("XLP", legs)["funding_ann"], 0.04)
+        legs["WMTUSDT"]["mark"] = 0.0
+        self.assertEqual(combine_legs("XLP", legs)["mark"], 0.0)
+
+        specs, market, weights, book = self._xlp_setup()
+        orders = target_orders(book, 1000, {}, 1000, specs, market)
+        after = {"KOUSDT": 1.0, "WMTUSDT": 0.5, "COSTUSDT": 0.5}
+        view = public_summary(
+            "2026-12-25", True, None, book, 1000, after, {s: 100.0 for s in market}, orders, 0
+        )
+        row = next(r for r in view["rows"] if r["code"] == "XLP")
+        self.assertAlmostEqual(row["actual"], 0.20)
+        self.assertEqual(row["action"], "order")
+        self.assertEqual([leg["code"] for leg in row["legs"]], ["KO", "WMT", "COST"])
 
     def test_funding_cuts_weight(self):
         sleeves = _with_history(
@@ -1282,7 +1379,7 @@ class BookTests(unittest.TestCase):
         self.assertEqual(rows["DRAM"]["call"], "맞음")
         self.assertEqual(rows["ARTY"]["call"], "틀림")
         self.assertNotIn("call", rows["XBI"])
-        self.assertAlmostEqual(rows["DRAM"]["rel"], 0.10 - 0.15 / 7, places=4)
+        self.assertAlmostEqual(rows["DRAM"]["rel"], 0.10 - 0.15 / len(SLEEVE_ORDER), places=4)
         self.assertEqual(out[0]["calls"], 2)
         self.assertAlmostEqual(out[0]["hit"], 0.5)
 

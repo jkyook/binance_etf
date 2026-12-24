@@ -1,6 +1,6 @@
 """dream-etf 실계좌 성과. 읽기 전용(주문 없음).
 
-계좌는 다른 거래와 같이 쓰므로 손익은 포트폴리오 심볼(DRAM·ARTY·XBI·XLE·XAU·BTC·TMF·SPY 헤지)만 모은다.
+계좌는 다른 거래와 같이 쓰므로 손익은 포트폴리오 심볼(DRAM·ARTY·XBI·XLE·XLP 대용(KO·WMT·COST)·XAU·BTC·TMF·SPY 헤지)만 모은다.
 수익률 기준은 운용 기준금액(rebalance.sizing_base)이다.
 
     python -m engine.live_report          # BFut 키로 읽어 latest.json 의 live_book 갱신
@@ -31,9 +31,7 @@ from engine.rebalance import (  # noqa: E402
     sizing_base,
     usdt_wallet,
 )
-from pipeline.config import KST, LIVE_LEVERAGE, SLEEVE_ORDER, SYMBOLS, TRADE_ORDER  # noqa: E402
-
-# SYMBOLS: 체결 사유를 state/live 일자 기록과 맞출 때 사용
+from pipeline.config import KST, LEG_PARENT, LIVE_LEVERAGE, SLEEVE_LEGS  # noqa: E402
 
 BOOK_STATE = os.path.join(ROOT, "state", "live_book.json")
 BOOK_FULL = os.path.join(ROOT, "state", "live_book_full.json")  # 금액 포함 원본(비공개)
@@ -282,8 +280,8 @@ def build(client: Binance, state: Dict[str, Any]) -> Dict[str, Any]:
     positions = []
     unrealized = 0.0
     gross = 0.0
-    for code in TRADE_ORDER:
-        row = risks.get(SYMBOLS[code]) or {}
+    for symbol, code in ALLOW.items():
+        row = risks.get(symbol) or {}
         qty = _f(row.get("positionAmt"))
         mark = _f(row.get("markPrice"))
         entry = _f(row.get("entryPrice"))
@@ -294,6 +292,7 @@ def build(client: Binance, state: Dict[str, Any]) -> Dict[str, Any]:
         positions.append(
             {
                 "code": code,
+                "sleeve": LEG_PARENT.get(code, code),
                 "qty": qty,
                 "entry": entry,
                 "mark": mark,
@@ -419,6 +418,9 @@ SECTOR_LABEL = {
     "ARTY": "AI·테크",
     "XBI": "바이오",
     "XLE": "에너지",
+    "KO": "필수소비재 대용, 코카콜라",
+    "WMT": "필수소비재 대용, 월마트",
+    "COST": "필수소비재 대용, 코스트코",
     "XAU": "금",
     "BTC": "비트코인",
     "TMF": "장기국채",
@@ -563,7 +565,7 @@ def _fill_why(
             first = "시장 헤지: SPY 숏을 줄였습니다(주식 비중이 줄어 헤지도 줄임)."
         return (
             first
-            + "\n\n이유: 직전 달 말 기준 SPY 10개월 수익이 마이너스면(미국장 하락 추세) 주식 4종 비중 합만큼 SPY를 숏하고, 플러스로 돌아서면 정리하는 규칙입니다."
+            + "\n\n이유: 직전 달 말 기준 SPY 10개월 수익이 마이너스면(미국장 하락 추세) 주식 5종 비중 합만큼 SPY를 숏하고, 플러스로 돌아서면 정리하는 규칙입니다."
         )
     kind = _action_kind(is_buy, order)
     lines: List[str] = [_fill_action_line(code, kind, sleeve)]
@@ -652,9 +654,15 @@ def _public_fills(
             sleeve_cache[day] = _load_sleeve_map(day)
         live_day = day_cache[day]
         code = str(row.get("code") or "")
-        symbol = SYMBOLS.get(code, "")
+        symbol = code + "USDT"
         order = _match_order(live_day, symbol, str(row.get("side") or ""))
-        sleeve = sleeve_cache[day].get(code) or {}
+        parent = LEG_PARENT.get(code, code)
+        sleeve = sleeve_cache[day].get(parent) or {}
+        if parent != code and sleeve.get("weight") is not None:
+            # 대용 종목의 목표 비중은 슬리브 비중 × 몫
+            sleeve = dict(
+                sleeve, weight=float(sleeve["weight"]) * dict(SLEEVE_LEGS[parent])[code]
+            )
         out.append(
             {
                 "time": row.get("time"),
@@ -767,6 +775,7 @@ def public_view(report: Dict[str, Any]) -> Dict[str, Any]:
         "positions": [
             {
                 "code": row["code"],
+                "sleeve": row.get("sleeve") or row["code"],
                 "held": abs(_f(row.get("qty"))) > 0,
                 "qty": money(row.get("qty")),
                 "notional": money(row.get("notional")),

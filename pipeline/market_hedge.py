@@ -114,12 +114,12 @@ def decide(
         note = "SPY %d개월 수익 자료(%s)가 없어 시장 헤지를 끕니다." % (MARKET_HEDGE_LOOKBACK, last)
     elif on:
         note = (
-            "SPY %d개월 수익이 %+.1f%%(%s 말 기준)로 하락 추세라, 주식 4종 비중 합 %.0f%%의 %.0f%%만큼 SPY를 숏합니다."
+            "SPY %d개월 수익이 %+.1f%%(%s 말 기준)로 하락 추세라, 주식 5종 비중 합 %.0f%%의 %.0f%%만큼 SPY를 숏합니다."
             % (MARKET_HEDGE_LOOKBACK, trail * 100, last, equity * 100, ratio * 100)
         )
     else:
         note = (
-            "SPY %d개월 수익이 %+.1f%%(%s 말 기준)로 상승 추세라 시장 헤지는 꺼져 있습니다. 음수가 되면 주식 4종 비중만큼 SPY를 숏합니다."
+            "SPY %d개월 수익이 %+.1f%%(%s 말 기준)로 상승 추세라 시장 헤지는 꺼져 있습니다. 음수가 되면 주식 5종 비중만큼 SPY를 숏합니다."
             % (MARKET_HEDGE_LOOKBACK, trail * 100, last)
         )
     return {

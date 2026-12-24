@@ -1,4 +1,4 @@
-"""일곱 dream 사이트를 읽어 dream-etf 장부를 갱신한다.
+"""여덟 dream 사이트를 읽어 dream-etf 장부를 갱신한다.
 
 사용:
     python pipeline/run_daily.py
@@ -37,7 +37,14 @@ from pipeline.book import (  # noqa: E402
     new_ledger,
     today_kst,
 )
-from pipeline.config import HISTORY_START, TRADE_ORDER  # noqa: E402
+from pipeline.config import (  # noqa: E402
+    HISTORY_START,
+    LEG_REF,
+    LEG_REF_PRICE,
+    SLEEVE_LEGS,
+    TRADE_ORDER,
+    legs_of,
+)
 from pipeline.signals import funding_estimate  # noqa: E402
 
 FUNDING_DAYS = 30
@@ -229,6 +236,43 @@ def _funding_intervals() -> Dict[str, float]:
     return out
 
 
+def combine_legs(code: str, legs: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
+    """여러 계약으로 담는 슬리브의 시세 한 줄. 가격은 기준가 대비 몫 가중, 펀딩·스프레드는 몫 평균.
+
+    한 계약이라도 가격이 없으면 묶음 가격을 0으로 둔다(장부가 가격 없는 날로 다룬다).
+    """
+    rows = [(symbol[:-4], share, legs[symbol]) for symbol, share in legs_of(code)]
+
+    def level(field: str) -> float:
+        if any(float(row.get(field) or 0) <= 0 for _, _, row in rows):
+            return 0.0
+        return LEG_REF_PRICE[code] * sum(
+            share * float(row[field]) / LEG_REF[leg] for leg, share, row in rows
+        )
+
+    def average(field: str) -> Optional[float]:
+        if any(row.get(field) is None for _, _, row in rows):
+            return None
+        return sum(share * float(row[field]) for _, share, row in rows)
+
+    ann = average("funding_ann") or 0.0
+    return {
+        "symbol": SYMBOLS[code],
+        "mark": level("mark"),
+        "index": level("index"),
+        "funding_ann": ann,
+        "funding_raw": average("funding_raw"),
+        "funding_n": min(int(row.get("funding_n") or 0) for _, _, row in rows),
+        "funding_note": "%s 몫 평균 펀딩은 연 %+.1f%%입니다."
+        % ("·".join("%s %.0f%%" % (leg, share * 100) for leg, share, _ in rows), ann * 100),
+        "quote_volume": min(
+            float(row.get("quote_volume") or 0) / share for _, share, row in rows
+        ),
+        "spread_bp": average("spread_bp"),
+        "legs": {leg: dict(row, share=share) for leg, share, row in rows},
+    }
+
+
 def fetch_marks(asof: str, offline: bool) -> Dict[str, Dict[str, Any]]:
     dest = os.path.join(ARCHIVE, asof, "marks.json")
     if offline:
@@ -239,8 +283,8 @@ def fetch_marks(asof: str, offline: bool) -> Dict[str, Dict[str, Any]]:
     intervals = _funding_intervals()
     since = int((time.time() - FUNDING_DAYS * 86400) * 1000)
     marks: Dict[str, Dict[str, Any]] = {}
-    for code in TRADE_ORDER:
-        symbol = SYMBOLS[code]
+    legs: Dict[str, Dict[str, Any]] = {}
+    for symbol in [sym for code in TRADE_ORDER for sym, _ in legs_of(code)]:
         try:
             premium = _get(FAPI + "/fapi/v1/premiumIndex?symbol=" + symbol)
             history = _get(
@@ -261,7 +305,7 @@ def fetch_marks(asof: str, offline: bool) -> Dict[str, Dict[str, Any]]:
         bid = float(top.get("bidPrice") or 0)
         ask = float(top.get("askPrice") or 0)
         mid = (bid + ask) / 2.0
-        marks[code] = {
+        legs[symbol] = {
             "symbol": symbol,
             "mark": float(premium.get("markPrice") or 0),
             "index": float(premium.get("indexPrice") or 0),
@@ -273,6 +317,10 @@ def fetch_marks(asof: str, offline: bool) -> Dict[str, Dict[str, Any]]:
             "quote_volume": float(ticker.get("quoteVolume") or 0),
             "spread_bp": ((ask - bid) / mid * 1e4) if mid > 0 and ask >= bid else None,
         }
+    for code in TRADE_ORDER:
+        marks[code] = (
+            combine_legs(code, legs) if code in SLEEVE_LEGS else legs[SYMBOLS[code]]
+        )
     _write(dest, marks)
     return marks
 

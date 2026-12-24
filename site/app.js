@@ -1,6 +1,6 @@
 (function () {
-  var ORDER = ["DRAM", "ARTY", "XBI", "XLE", "XAU", "BTC", "TMF"];
-  var SLEEVE_COLOR = { DRAM: "#5b6cff", ARTY: "#2fcf91", XBI: "#f0b13a", XLE: "#5aa6a0", XAU: "#c9a227", BTC: "#f7931a", TMF: "#ff6b6b", SPY: "#7c5cff", cash: "#9aa3b5" };
+  var ORDER = ["DRAM", "ARTY", "XBI", "XLE", "XLP", "XAU", "BTC", "TMF"];
+  var SLEEVE_COLOR = { DRAM: "#5b6cff", ARTY: "#2fcf91", XBI: "#f0b13a", XLE: "#5aa6a0", XLP: "#d66ba0", XAU: "#c9a227", BTC: "#f7931a", TMF: "#ff6b6b", SPY: "#7c5cff", cash: "#9aa3b5" };
 
   function el(tag, cls, text) {
     var node = document.createElement(tag);
@@ -747,7 +747,7 @@
         "<b>목표 vs 주문 — 비중을 어떻게 잡느냐.</b> 목표는 위험균등으로 나눈 기본 비중을 그대로 들고 있는 경우(하락장 방어 장치·거래비용 없음)이고, " +
           "주문은 실제 방식입니다: 10개월 하락 추세 상품은 비우고(추세 이탈), 미국장이 하락 추세면 SPY를 숏하고, 수수료를 뺍니다. 펀딩비는 아래 ‘위험 지표’의 보유비용 차감 칸에서 따로 봅니다.",
         "<b>구성종목 vs 시장지수 — 과거 가격을 어디서 가져오느냐.</b> 구성종목은 각 사이트가 지금 ETF에 든 종목으로 과거를 거꾸로 만든 바스켓이라, 살아남은 잘된 종목만 담겨 과거가 실제보다 좋아 보입니다(생존편향). " +
-          "시장지수는 그 시절 실제로 있던 지수(반도체 SOX·나스닥100·나스닥 바이오·XLE ETF)로 대신해 이 편향이 없습니다. 금·비트코인·TMF는 가격 그 자체라 양쪽이 같습니다.",
+          "시장지수는 그 시절 실제로 있던 지수(반도체 SOX·나스닥100·나스닥 바이오·XLE·XLP ETF)로 대신해 이 편향이 없습니다. 금·비트코인·TMF는 가격 그 자체라 양쪽이 같습니다.",
         "<b>읽는 법.</b> 목표→주문으로 가면 연수익은 " + pct((mixH.cagr || 0) - (ordH.cagr || 0), 1, false) + "p 줄고 최악 손실은 " +
           pct(mixH.maxdd, 0) + "에서 " + pct(ordH.maxdd, 0) + "로 줄어듭니다(추세 이탈·SPY 헤지의 효과). " +
           "구성종목→시장지수로 가면 연수익이 " + pct((ordH.cagr || 0) - (spO.cagr || 0), 1, false) + "p 줄어드는데, 이것이 생존편향의 크기입니다. " +
@@ -1327,7 +1327,7 @@
       : (investedW > 0 ? investedAmt * cashW / investedW : 0);
     var rows = held.map(function (row) {
       return [
-        row.code === "SPY" ? "SPY (시장 헤지 숏)" : row.code,
+        codeLabel(row.code, row.sleeve),
         row.notional == null ? "—" : usd(row.notional, 2) + " USDT",
         pct(row.weight, 1, false),
         row.upnl == null ? pctFine(row.contrib) : (usd(row.upnl, 2, true) + " USDT")
@@ -1351,7 +1351,7 @@
         showTradeWhy(row);
       });
       return [
-        row.time, row.code, row.side === "BUY" ? "매수" : "매도",
+        row.time, codeLabel(row.code), row.side === "BUY" ? "매수" : "매도",
         fillAmount(row, false),
         whyBtn
       ];
@@ -1359,6 +1359,14 @@
     renderHoldingsTrail(book);
     note.textContent = "";
     renderPeers(book);
+  }
+
+  // XLP 는 바이낸스에 선물이 없어 KO·WMT·COST 로 나눠 담는다. 보유·체결에는 어느 상품 몫인지 붙인다.
+  var LEG_OF = { KO: "XLP", WMT: "XLP", COST: "XLP" };
+  function codeLabel(code, sleeve) {
+    if (code === "SPY") return "SPY (시장 헤지 숏)";
+    var parent = sleeve || LEG_OF[code];
+    return parent && parent !== code ? code + " (" + parent + " 대용)" : code;
   }
 
   function fmtQty(value) {
@@ -1447,7 +1455,7 @@
           : null);
       return {
         code: code,
-        label: code === "SPY" ? "SPY (시장 헤지 숏)" : code,
+        label: codeLabel(code, pos.sleeve),
         firstEntryW: firstEntryW,
         currentW: currentW,
         current: pos.qty != null ? Number(pos.qty) : (steps.length ? steps[steps.length - 1].after : 0),
